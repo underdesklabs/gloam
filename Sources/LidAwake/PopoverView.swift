@@ -18,43 +18,27 @@ struct PopoverView: View {
                 .foregroundStyle(.orange)
             }
 
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Keep awake").font(.headline)
-                    Text(statusLine).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { controller.isOn },
-                    set: { $0 ? controller.switchOn() : controller.switchOff() }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
+            header
+            if !controller.isOn {
+                durationPicker
             }
-
-            HStack(spacing: 6) {
-                Image(systemName: "timer").foregroundStyle(.secondary)
-                ForEach(AwakeController.durations, id: \.label) { choice in
-                    DurationChip(
-                        label: choice.label,
-                        selected: controller.selectedDuration == choice.seconds
-                    ) {
-                        controller.choose(duration: choice.seconds)
-                    }
-                }
+            if case .skipped = controller.status {
+                Button("Resume Schedule") { controller.resumeSchedule() }
             }
-
             if let note = controller.note {
                 Text(note).font(.caption).foregroundStyle(.orange)
             }
 
             Divider()
-
-            InfoRow(icon: "calendar", title: "Schedule", value: scheduleLine)
-            InfoRow(icon: batteryIcon, title: "Battery", value: batteryLine)
-            InfoRow(icon: "thermometer.medium", title: "Temperature", value: thermalLine)
-
+            scheduleSection
             Divider()
+
+            HStack(spacing: 14) {
+                Label(batteryLine, systemImage: controller.battery.onBattery ? "battery.75percent" : "powerplug")
+                Label(thermalLine, systemImage: "thermometer.medium")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
 
             HStack {
                 Button("Settings…", action: openSettings)
@@ -65,52 +49,133 @@ struct PopoverView: View {
             .buttonStyle(.borderless)
         }
         .padding(14)
-        .frame(width: 290)
+        .frame(width: 300)
     }
 
-    private var statusLine: String {
-        guard controller.isOn else { return "Normal sleep" }
-        let until = controller.endsAt.map { "until \(AwakeController.time($0))" } ?? "until turned off"
-        let by = controller.source == .schedule ? " · schedule" : ""
-        return "Lid can be closed · \(until)\(by)"
-    }
+    // MARK: - Header: state, who is in control, the switch
 
-    private var scheduleLine: String {
-        let active = controller.rules.filter(\.isUsable)
-        guard !active.isEmpty else { return "Off" }
-        if let next = controller.nextScheduledStart {
-            let formatter = DateFormatter()
-            formatter.setLocalizedDateFormatFromTemplate("EEE HH:mm")
-            let count = active.count == 1 ? active[0].summary : "\(active.count) windows"
-            return "\(count) · next \(formatter.string(from: next))"
+    private var header: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: controller.isOn ? "sun.max.fill" : "moon.zzz")
+                .font(.title2)
+                .foregroundStyle(controller.isOn ? .orange : .secondary)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(controller.isOn ? "Awake — lid can be closed" : "Normal sleep")
+                    .font(.headline)
+                HStack(spacing: 6) {
+                    if let badge {
+                        Text(badge.text)
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Capsule().fill(badge.color.opacity(0.2)))
+                            .foregroundStyle(badge.color)
+                    }
+                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Toggle("", isOn: Binding(
+                get: { controller.isOn },
+                set: { $0 ? controller.switchOn() : controller.switchOff() }
+            ))
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .help(controller.currentWindow != nil && controller.isOn
+                  ? "Turning off skips the rest of this schedule window"
+                  : "Keep the Mac awake now")
         }
-        return active.count == 1 ? active[0].summary : "\(active.count) windows"
     }
+
+    private var badge: (text: String, color: Color)? {
+        switch controller.status {
+        case .awake(.schedule, _): return ("SCHEDULE", .blue)
+        case .awake(.manual, _): return ("MANUAL", .orange)
+        case .skipped: return ("SKIPPED", .gray)
+        case .asleep: return nil
+        }
+    }
+
+    private var detail: String {
+        switch controller.status {
+        case .awake(_, let until):
+            return until.map { "until \(AwakeController.time($0))" } ?? "until you turn it off"
+        case .skipped(let until):
+            return "schedule resumes after \(AwakeController.time(until))"
+        case .asleep(let next):
+            if !controller.scheduleEnabled { return "Schedule paused" }
+            if let next { return "Next schedule: \(AwakeController.dayTime(next))" }
+            return "No schedule"
+        }
+    }
+
+    private var durationPicker: some View {
+        HStack(spacing: 6) {
+            Text("Duration").font(.caption).foregroundStyle(.secondary)
+                .help("How long the switch keeps the Mac awake")
+            Spacer(minLength: 0)
+            ForEach(AwakeController.durations, id: \.label) { choice in
+                Chip(label: choice.label, selected: controller.selectedDuration == choice.seconds) {
+                    controller.selectedDuration = choice.seconds
+                }
+            }
+        }
+    }
+
+    // MARK: - Schedule
+
+    private var scheduleSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("Schedule", systemImage: "calendar").font(.subheadline.weight(.semibold))
+                Spacer()
+                Toggle("", isOn: Binding(
+                    get: { controller.scheduleEnabled },
+                    set: { controller.setScheduleEnabled($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+            let usable = controller.rules.filter(\.isUsable)
+            if usable.isEmpty {
+                Button("Add a window…", action: openSettings).buttonStyle(.link).font(.caption)
+            } else {
+                ForEach(usable) { rule in
+                    HStack {
+                        Text(rule.summary)
+                        Spacer()
+                        if controller.isRunning(rule) {
+                            Text("now").font(.caption2.weight(.semibold)).foregroundStyle(.blue)
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(controller.scheduleEnabled ? .primary : .secondary)
+                }
+            }
+        }
+    }
+
+    // MARK: - Footer
 
     private var batteryLine: String {
         guard let pct = controller.battery.percent else { return "—" }
-        let power = controller.battery.onBattery ? "" : " · on AC"
-        return "\(pct)%\(power) · off below \(controller.batteryFloor)%"
-    }
-
-    private var batteryIcon: String {
-        controller.battery.onBattery ? "battery.75percent" : "powerplug"
+        return "\(pct)% · off ≤ \(controller.batteryFloor)%"
     }
 
     private var thermalLine: String {
-        let state: String
         switch controller.thermal {
-        case .nominal: state = "Normal"
-        case .fair: state = "Warm"
-        case .serious: state = "Hot"
-        case .critical: state = "Very hot"
-        @unknown default: state = "Unknown"
+        case .nominal: return "Normal"
+        case .fair: return "Warm"
+        case .serious: return "Hot"
+        case .critical: return "Very hot"
+        @unknown default: return "Unknown"
         }
-        return controller.stopOnThermal ? state : "\(state) · no auto-off"
     }
 }
 
-private struct DurationChip: View {
+private struct Chip: View {
     let label: String
     let selected: Bool
     let action: () -> Void
@@ -118,30 +183,15 @@ private struct DurationChip: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(.callout.weight(selected ? .semibold : .regular))
-                .frame(minWidth: 30)
-                .padding(.vertical, 3)
+                .font(.caption.weight(selected ? .semibold : .regular))
+                .frame(minWidth: 24)
+                .padding(.vertical, 2)
+                .padding(.horizontal, 3)
                 .background(
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: 5)
                         .fill(selected ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12))
                 )
         }
         .buttonStyle(.plain)
-    }
-}
-
-private struct InfoRow: View {
-    let icon: String
-    let title: String
-    let value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Image(systemName: icon).frame(width: 18).foregroundStyle(.secondary)
-            Text(title)
-            Spacer()
-            Text(value).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-        }
-        .font(.callout)
     }
 }

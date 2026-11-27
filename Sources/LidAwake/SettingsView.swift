@@ -24,7 +24,7 @@ struct SettingsView: View {
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("Turns on when a window starts and off when it ends. Turning off by hand keeps it off until the next window. A window only starts while the Mac is awake: if the Mac is asleep at that time, it starts once the Mac wakes.")
+                Text("The Mac stays awake while any window is running; overlapping windows run until the latest end. Switching off inside a window skips the rest of it (Resume Schedule undoes that). The schedule switch in the menu pauses every window. A window only starts while the Mac is awake: if it is asleep at that time, the window starts when it wakes.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

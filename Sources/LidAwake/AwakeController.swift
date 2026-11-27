@@ -3,8 +3,20 @@ import ServiceManagement
 
 /// Owns the on/off state, the safety checks and the schedule. The views only read it
 /// and call its methods.
+///
+/// Two ways to keep the Mac awake, side by side:
+/// - the switch (manual): on for a chosen duration, or until turned off;
+/// - the schedule: on while any enabled window is running, off when it ends.
+/// Turning the switch off inside a window skips the rest of that window.
 final class AwakeController: ObservableObject {
     enum Source { case manual, schedule }
+
+    /// What the popover shows at the top.
+    enum Status {
+        case awake(Source, until: Date?)
+        case skipped(until: Date)
+        case asleep(nextScheduled: Date?)
+    }
 
     static let durations: [(label: String, seconds: TimeInterval?)] = [
         ("1h", 3600), ("2h", 7200), ("4h", 14400), ("8h", 28800), ("∞", nil),
@@ -14,6 +26,8 @@ final class AwakeController: ObservableObject {
     /// When the current session ends; nil while off or when it runs until turned off.
     @Published private(set) var endsAt: Date?
     @Published private(set) var source: Source = .manual
+    /// The window the user switched off by hand; the schedule leaves it alone.
+    @Published private(set) var skippedWindow: DateInterval?
     @Published private(set) var sudoReady = true
     @Published private(set) var note: String?
     @Published private(set) var battery = PowerControl.battery()
@@ -36,18 +50,21 @@ final class AwakeController: ObservableObject {
             tick()
         }
     }
+    @Published private(set) var scheduleEnabled: Bool {
+        didSet { defaults.set(scheduleEnabled, forKey: Keys.scheduleEnabled) }
+    }
 
     private enum Keys {
         static let duration = "duration"
         static let floor = "batteryFloor"
         static let thermal = "stopOnThermal"
         static let rules = "scheduleRules"
+        static let scheduleEnabled = "scheduleEnabled"
     }
 
     private let defaults = UserDefaults.standard
     private var timer: Timer?
-    /// Start of the schedule window already acted on, so a window turns the Mac on once:
-    /// turning off by hand inside a window keeps it off until the next window.
+    /// Start of the schedule window already acted on, so each window turns the Mac on once.
     private var handledWindowStart: Date?
 
     init() {
@@ -55,6 +72,7 @@ final class AwakeController: ObservableObject {
         selectedDuration = savedDuration > 0 ? savedDuration : nil
         batteryFloor = defaults.object(forKey: Keys.floor) as? Int ?? 20
         stopOnThermal = defaults.object(forKey: Keys.thermal) as? Bool ?? true
+        scheduleEnabled = defaults.object(forKey: Keys.scheduleEnabled) as? Bool ?? true
         if let data = defaults.data(forKey: Keys.rules),
            let saved = try? JSONDecoder().decode([ScheduleRule].self, from: data) {
             rules = saved
@@ -91,20 +109,63 @@ final class AwakeController: ObservableObject {
         }
     }
 
-    // MARK: - Switching
+    // MARK: - Status
 
-    /// Turns on for the selected duration, or moves the end of a running session.
+    var status: Status {
+        if isOn {
+            return .awake(source, until: endsAt)
+        }
+        if let skippedWindow, Date() < skippedWindow.end {
+            return .skipped(until: skippedWindow.end)
+        }
+        return .asleep(nextScheduled: scheduleEnabled ? nextScheduledStart : nil)
+    }
+
+    /// The running schedule window, merged over overlapping rules (latest end wins).
+    var currentWindow: DateInterval? {
+        guard scheduleEnabled else { return nil }
+        let now = Date()
+        return rules.compactMap { $0.window(containing: now) }.max { $0.end < $1.end }
+    }
+
+    func isRunning(_ rule: ScheduleRule) -> Bool {
+        scheduleEnabled && rule.window(containing: Date()) != nil
+    }
+
+    var nextScheduledStart: Date? {
+        rules.compactMap { $0.nextStart(after: Date()) }.min()
+    }
+
+    // MARK: - Switch
+
     func switchOn() {
+        skippedWindow = nil
         turnOn(until: selectedDuration.map { Date().addingTimeInterval($0) }, source: .manual)
     }
 
-    func choose(duration: TimeInterval?) {
-        selectedDuration = duration
-        if isOn { switchOn() }
+    func switchOff() {
+        // Inside a window, switching off means: skip the rest of this window.
+        if let window = currentWindow {
+            skippedWindow = window
+            handledWindowStart = window.start
+        }
+        turnOff(reason: nil)
     }
 
-    func switchOff() {
-        turnOff(reason: nil)
+    func resumeSchedule() {
+        skippedWindow = nil
+        handledWindowStart = nil
+        tick()
+    }
+
+    func setScheduleEnabled(_ enabled: Bool) {
+        scheduleEnabled = enabled
+        skippedWindow = nil
+        handledWindowStart = nil
+        if !enabled, isOn, source == .schedule {
+            turnOff(reason: nil)
+        }
+        tick()
     }
 
     @discardableResult
@@ -174,6 +235,9 @@ final class AwakeController: ObservableObject {
                 source = .manual
             }
         }
+        if let skippedWindow, Date() >= skippedWindow.end {
+            self.skippedWindow = nil
+        }
 
         applySchedule()
         guard isOn else { return }
@@ -192,13 +256,9 @@ final class AwakeController: ObservableObject {
     }
 
     private func applySchedule() {
-        let now = Date()
-        // Among overlapping windows, the one ending last wins.
-        guard let window = rules.compactMap({ $0.window(containing: now) }).max(by: { $0.end < $1.end }) else {
-            return
-        }
+        guard let window = currentWindow else { return }
         if window.start == handledWindowStart {
-            // Same window: only stretch a session that would end before it.
+            // Same window: only stretch a schedule session that would end before it.
             if isOn, source == .schedule, let endsAt, endsAt < window.end {
                 self.endsAt = window.end
             }
@@ -206,7 +266,7 @@ final class AwakeController: ObservableObject {
         }
         handledWindowStart = window.start
         if isOn {
-            // Never shorten a manual session; extend one that ends earlier than the window.
+            // Never shorten a manual session; hand one that ends earlier to the schedule.
             if let endsAt, endsAt < window.end {
                 self.endsAt = window.end
                 source = .schedule
@@ -214,10 +274,6 @@ final class AwakeController: ObservableObject {
         } else {
             turnOn(until: window.end, source: .schedule)
         }
-    }
-
-    var nextScheduledStart: Date? {
-        rules.compactMap { $0.nextStart(after: Date()) }.min()
     }
 
     private func refreshReadings() {
@@ -263,5 +319,11 @@ final class AwakeController: ObservableObject {
 
     static func time(_ date: Date) -> String {
         DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
+    }
+
+    static func dayTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("EEE HH:mm")
+        return formatter.string(from: date)
     }
 }
