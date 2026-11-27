@@ -30,15 +30,22 @@ struct PopoverView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .frame(maxWidth: .infinity)
 
-            switch controller.mode {
-            case .off:
-                EmptyView()
-            case .on:
-                durationRow
-            case .schedule:
-                scheduleRow
+            // Same height in every mode, so the popover never resizes when switching.
+            Group {
+                switch controller.mode {
+                case .off:
+                    Text("Pick On for a while, or Schedule for set hours.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                case .on:
+                    durationRow
+                case .schedule:
+                    scheduleRow
+                }
             }
+            .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
 
             if let note = controller.note {
                 Text(note).font(.caption).foregroundStyle(.orange)
@@ -72,11 +79,12 @@ struct PopoverView: View {
             Image(systemName: controller.isOn ? "sun.max.fill" : "moon.zzz")
                 .font(.title2)
                 .foregroundStyle(controller.isOn ? .orange : .secondary)
-                .frame(width: 28)
+                .frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(controller.isOn ? "Awake — lid can be closed" : "Normal sleep")
                     .font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
     }
