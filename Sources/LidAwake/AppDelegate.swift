@@ -41,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
+        sudoReady = PowerControl.isRuleInstalled()
+
         // A leftover flag means the app quit or crashed while on: start from normal sleep.
         if PowerControl.isSleepDisabled() {
             sudoReady = PowerControl.setSleepDisabled(false)
@@ -81,10 +83,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastAutoOff = "Not turned on: Mac is too hot"
             return
         }
-        guard PowerControl.setSleepDisabled(true) else {
-            sudoReady = false
-            showSetupAlert()
-            return
+        if !PowerControl.setSleepDisabled(true) {
+            // First use (or rule removed): ask for the password once, then retry.
+            guard runSetup(), PowerControl.setSleepDisabled(true) else { return }
         }
         sudoReady = true
         isOn = true
@@ -156,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
 
         if !sudoReady {
-            menu.addItem(disabled("⚠️ Setup needed: run scripts/install-sudoers.sh"))
+            menu.addItem(item("⚠️ Set Up (asks for your password once)…", #selector(setupClicked)))
             menu.addItem(.separator())
         }
 
@@ -226,12 +227,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return entry
     }
 
-    private func showSetupAlert() {
-        let alert = NSAlert()
-        alert.messageText = "LidAwake is not set up"
-        alert.informativeText = "sudo refused `pmset -a disablesleep`. Run scripts/install-sudoers.sh once in Terminal, then try again."
+    /// Installs the sudoers rule through the macOS password dialog. Returns true on success.
+    @discardableResult
+    private func runSetup() -> Bool {
         NSApp.activate(ignoringOtherApps: true)
-        alert.runModal()
+        switch PowerControl.installSudoersRule() {
+        case .installed:
+            sudoReady = true
+            return true
+        case .cancelled:
+            sudoReady = false
+            return false
+        case .failed(let message):
+            sudoReady = false
+            let alert = NSAlert()
+            alert.messageText = "LidAwake could not be set up"
+            alert.informativeText = message + "\n\nYou can also run scripts/install-sudoers.sh in Terminal."
+            alert.runModal()
+            return false
+        }
+    }
+
+    @objc private func setupClicked() {
+        runSetup()
     }
 
     // MARK: - Actions

@@ -23,12 +23,17 @@ Still: do not leave the Mac running in a closed bag for hours.
 ## Install
 
 ```bash
-./scripts/install-sudoers.sh   # once, asks for your password
-./scripts/install-app.sh       # builds and opens ~/Applications/LidAwake.app
+./scripts/make-dmg.sh          # build/LidAwake-<version>.dmg: drag into Applications
+./scripts/install-app.sh       # or: build and open ~/Applications/LidAwake.app directly
 ```
 
-`install-sudoers.sh` adds `/etc/sudoers.d/lid-awake`, allowing only
+The first **Keep Awake** asks for your password once, in the standard macOS dialog.
+It installs `/etc/sudoers.d/lid-awake`, allowing only
 `/usr/bin/pmset -a disablesleep 1` and `... 0` without a password.
+`./scripts/install-sudoers.sh` does the same from Terminal.
+
+The app is ad-hoc signed and not notarized. On another Mac, the first open needs
+System Settings → Privacy & Security → **Open Anyway**.
 
 Then, in the menu: **Open at Login** if you want it after every restart.
 
