@@ -1,39 +1,32 @@
 import AppKit
 import ServiceManagement
 
-/// Owns the on/off state, the safety checks and the schedule. The views only read it
-/// and call its methods.
+/// Owns the mode, the on/off state, the safety checks and the schedule. The views only
+/// read it and call its methods.
 ///
-/// Two ways to keep the Mac awake, side by side:
-/// - the switch (manual): on for a chosen duration, or until turned off;
-/// - the schedule: on while any enabled window is running, off when it ends.
-/// Turning the switch off inside a window skips the rest of that window.
+/// One mode at a time:
+/// - Off: normal sleep.
+/// - On: awake for the chosen duration (or until switched off), then back to Off.
+/// - Schedule: awake while the schedule window runs, normal sleep outside it.
 final class AwakeController: ObservableObject {
-    enum Source { case manual, schedule }
-
-    /// What the popover shows at the top.
-    enum Status {
-        case awake(Source, until: Date?)
-        case skipped(until: Date)
-        case asleep(nextScheduled: Date?)
+    enum Mode: String {
+        case off, on, schedule
     }
 
     static let durations: [(label: String, seconds: TimeInterval?)] = [
         ("1h", 3600), ("2h", 7200), ("4h", 14400), ("8h", 28800), ("∞", nil),
     ]
 
+    @Published private(set) var mode: Mode = .off
     @Published private(set) var isOn = false
-    /// When the current session ends; nil while off or when it runs until turned off.
+    /// When the current awake period ends; nil while asleep or when it runs until switched off.
     @Published private(set) var endsAt: Date?
-    @Published private(set) var source: Source = .manual
-    /// The window the user switched off by hand; the schedule leaves it alone.
-    @Published private(set) var skippedWindow: DateInterval?
     @Published private(set) var sudoReady = true
     @Published private(set) var note: String?
     @Published private(set) var battery = PowerControl.battery()
     @Published private(set) var thermal = ProcessInfo.processInfo.thermalState
 
-    @Published var selectedDuration: TimeInterval? {
+    @Published private(set) var selectedDuration: TimeInterval? {
         didSet { defaults.set(selectedDuration ?? 0, forKey: Keys.duration) }
     }
     @Published var batteryFloor: Int {
@@ -42,42 +35,41 @@ final class AwakeController: ObservableObject {
     @Published var stopOnThermal: Bool {
         didSet { defaults.set(stopOnThermal, forKey: Keys.thermal) }
     }
-    @Published var rules: [ScheduleRule] {
+    @Published var schedule: ScheduleRule {
         didSet {
-            if let data = try? JSONEncoder().encode(rules) {
-                defaults.set(data, forKey: Keys.rules)
+            if let data = try? JSONEncoder().encode(schedule) {
+                defaults.set(data, forKey: Keys.schedule)
             }
+            // A changed window is a new window: let it apply right away.
+            handledWindowStart = nil
             tick()
         }
-    }
-    @Published private(set) var scheduleEnabled: Bool {
-        didSet { defaults.set(scheduleEnabled, forKey: Keys.scheduleEnabled) }
     }
 
     private enum Keys {
         static let duration = "duration"
         static let floor = "batteryFloor"
         static let thermal = "stopOnThermal"
-        static let rules = "scheduleRules"
-        static let scheduleEnabled = "scheduleEnabled"
+        static let schedule = "schedule"
+        static let mode = "mode"
     }
 
     private let defaults = UserDefaults.standard
     private var timer: Timer?
-    /// Start of the schedule window already acted on, so each window turns the Mac on once.
+    /// Start of the window already acted on. A window turns the Mac on once, so a safety
+    /// turn-off (battery, heat) inside it is not undone until the next window.
     private var handledWindowStart: Date?
 
     init() {
         let savedDuration = defaults.double(forKey: Keys.duration)
-        selectedDuration = savedDuration > 0 ? savedDuration : nil
+        selectedDuration = savedDuration > 0 ? savedDuration : 3600
         batteryFloor = defaults.object(forKey: Keys.floor) as? Int ?? 20
         stopOnThermal = defaults.object(forKey: Keys.thermal) as? Bool ?? true
-        scheduleEnabled = defaults.object(forKey: Keys.scheduleEnabled) as? Bool ?? true
-        if let data = defaults.data(forKey: Keys.rules),
-           let saved = try? JSONDecoder().decode([ScheduleRule].self, from: data) {
-            rules = saved
+        if let data = defaults.data(forKey: Keys.schedule),
+           let saved = try? JSONDecoder().decode(ScheduleRule.self, from: data) {
+            schedule = saved
         } else {
-            rules = []
+            schedule = ScheduleRule()
         }
     }
 
@@ -86,6 +78,10 @@ final class AwakeController: ObservableObject {
         // A leftover flag means the app quit or crashed while on: start from normal sleep.
         if PowerControl.isSleepDisabled() {
             PowerControl.setSleepDisabled(false)
+        }
+        // Only Schedule survives a restart; a manual On never comes back by itself.
+        if defaults.string(forKey: Keys.mode) == Mode.schedule.rawValue {
+            mode = .schedule
         }
 
         NotificationCenter.default.addObserver(
@@ -109,67 +105,51 @@ final class AwakeController: ObservableObject {
         }
     }
 
-    // MARK: - Status
+    // MARK: - Mode
 
-    var status: Status {
-        if isOn {
-            return .awake(source, until: endsAt)
+    func setMode(_ newMode: Mode) {
+        guard newMode != mode else { return }
+        note = nil
+        switch newMode {
+        case .off:
+            turnOff()
+            mode = .off
+        case .on:
+            if turnOn(until: selectedDuration.map { Date().addingTimeInterval($0) }) {
+                mode = .on
+            } else {
+                // Refused (battery, heat, no permission): stay where we were.
+                objectWillChange.send()
+            }
+        case .schedule:
+            mode = .schedule
+            handledWindowStart = nil
+            if isOn { turnOff() }
+            tick()
         }
-        if let skippedWindow, Date() < skippedWindow.end {
-            return .skipped(until: skippedWindow.end)
-        }
-        return .asleep(nextScheduled: scheduleEnabled ? nextScheduledStart : nil)
+        defaults.set(mode.rawValue, forKey: Keys.mode)
     }
 
-    /// The running schedule window, merged over overlapping rules (latest end wins).
+    /// Picks the duration for On; while On, restarts the countdown from now.
+    func choose(duration: TimeInterval?) {
+        selectedDuration = duration
+        if mode == .on, isOn {
+            endsAt = duration.map { Date().addingTimeInterval($0) }
+        }
+    }
+
     var currentWindow: DateInterval? {
-        guard scheduleEnabled else { return nil }
-        let now = Date()
-        return rules.compactMap { $0.window(containing: now) }.max { $0.end < $1.end }
+        schedule.window(containing: Date())
     }
 
-    func isRunning(_ rule: ScheduleRule) -> Bool {
-        scheduleEnabled && rule.window(containing: Date()) != nil
+    var nextWindowStart: Date? {
+        schedule.nextStart(after: Date())
     }
 
-    var nextScheduledStart: Date? {
-        rules.compactMap { $0.nextStart(after: Date()) }.min()
-    }
-
-    // MARK: - Switch
-
-    func switchOn() {
-        skippedWindow = nil
-        turnOn(until: selectedDuration.map { Date().addingTimeInterval($0) }, source: .manual)
-    }
-
-    func switchOff() {
-        // Inside a window, switching off means: skip the rest of this window.
-        if let window = currentWindow {
-            skippedWindow = window
-            handledWindowStart = window.start
-        }
-        turnOff(reason: nil)
-    }
-
-    func resumeSchedule() {
-        skippedWindow = nil
-        handledWindowStart = nil
-        tick()
-    }
-
-    func setScheduleEnabled(_ enabled: Bool) {
-        scheduleEnabled = enabled
-        skippedWindow = nil
-        handledWindowStart = nil
-        if !enabled, isOn, source == .schedule {
-            turnOff(reason: nil)
-        }
-        tick()
-    }
+    // MARK: - Switching
 
     @discardableResult
-    private func turnOn(until end: Date?, source newSource: Source) -> Bool {
+    private func turnOn(until end: Date?) -> Bool {
         refreshReadings()
         if battery.onBattery, let pct = battery.percent, pct <= batteryFloor {
             note = "Not turned on: battery \(pct)% ≤ \(batteryFloor)%"
@@ -185,18 +165,24 @@ final class AwakeController: ObservableObject {
         }
         isOn = true
         endsAt = end
-        source = newSource
-        note = nil
         return true
     }
 
-    private func turnOff(reason: String?) {
-        PowerControl.setSleepDisabled(false)
+    private func turnOff() {
+        if isOn || PowerControl.isSleepDisabled() {
+            PowerControl.setSleepDisabled(false)
+        }
         isOn = false
         endsAt = nil
-        source = .manual
-        if let reason {
-            note = "Turned off at \(Self.time(Date())): \(reason)"
+    }
+
+    /// Ends an awake period by itself: On goes back to Off, Schedule waits for the next window.
+    private func autoOff(_ reason: String) {
+        turnOff()
+        note = "Turned off at \(Self.time(Date())): \(reason)"
+        if mode == .on {
+            mode = .off
+            defaults.set(mode.rawValue, forKey: Keys.mode)
         }
     }
 
@@ -226,53 +212,43 @@ final class AwakeController: ObservableObject {
     func tick() {
         refreshReadings()
 
-        // Follow the real flag, in case it was changed from a terminal.
-        let actual = PowerControl.isSleepDisabled()
-        if actual != isOn {
-            isOn = actual
-            if !actual {
-                endsAt = nil
-                source = .manual
+        // Follow the real flag, in case it was cleared from a terminal.
+        if isOn, !PowerControl.isSleepDisabled() {
+            isOn = false
+            endsAt = nil
+            if mode == .on {
+                mode = .off
+                defaults.set(mode.rawValue, forKey: Keys.mode)
             }
         }
-        if let skippedWindow, Date() >= skippedWindow.end {
-            self.skippedWindow = nil
-        }
 
-        applySchedule()
+        if mode == .schedule {
+            applySchedule()
+        }
         guard isOn else { return }
 
         if let endsAt, Date() >= endsAt {
-            turnOff(reason: source == .schedule ? "schedule ended" : "timer ended")
+            autoOff(mode == .schedule ? "schedule ended" : "time is up")
             return
         }
         if battery.onBattery, let pct = battery.percent, pct <= batteryFloor {
-            turnOff(reason: "battery \(pct)%")
+            autoOff("battery \(pct)%")
             return
         }
         if stopOnThermal, isHot {
-            turnOff(reason: "Mac too hot")
+            autoOff("Mac too hot")
         }
     }
 
     private func applySchedule() {
-        guard let window = currentWindow else { return }
-        if window.start == handledWindowStart {
-            // Same window: only stretch a schedule session that would end before it.
-            if isOn, source == .schedule, let endsAt, endsAt < window.end {
-                self.endsAt = window.end
-            }
+        guard let window = currentWindow else {
+            if isOn { turnOff() }
             return
         }
+        guard window.start != handledWindowStart else { return }
         handledWindowStart = window.start
-        if isOn {
-            // Never shorten a manual session; hand one that ends earlier to the schedule.
-            if let endsAt, endsAt < window.end {
-                self.endsAt = window.end
-                source = .schedule
-            }
-        } else {
-            turnOn(until: window.end, source: .schedule)
+        if turnOn(until: window.end) {
+            note = nil
         }
     }
 
@@ -294,7 +270,7 @@ final class AwakeController: ObservableObject {
     }
 
     @objc private func willPowerOff() {
-        if isOn { turnOff(reason: nil) }
+        if isOn { turnOff() }
     }
 
     // MARK: - Login item

@@ -19,18 +19,31 @@ struct PopoverView: View {
             }
 
             header
-            if !controller.isOn {
-                durationPicker
+
+            Picker("", selection: Binding(
+                get: { controller.mode },
+                set: { controller.setMode($0) }
+            )) {
+                Text("Off").tag(AwakeController.Mode.off)
+                Text("On").tag(AwakeController.Mode.on)
+                Text("Schedule").tag(AwakeController.Mode.schedule)
             }
-            if case .skipped = controller.status {
-                Button("Resume Schedule") { controller.resumeSchedule() }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            switch controller.mode {
+            case .off:
+                EmptyView()
+            case .on:
+                durationRow
+            case .schedule:
+                scheduleRow
             }
+
             if let note = controller.note {
                 Text(note).font(.caption).foregroundStyle(.orange)
             }
 
-            Divider()
-            scheduleSection
             Divider()
 
             HStack(spacing: 14) {
@@ -52,108 +65,57 @@ struct PopoverView: View {
         .frame(width: 300)
     }
 
-    // MARK: - Header: state, who is in control, the switch
+    // MARK: - Header: what the Mac is doing now, and until when
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: controller.isOn ? "sun.max.fill" : "moon.zzz")
                 .font(.title2)
                 .foregroundStyle(controller.isOn ? .orange : .secondary)
                 .frame(width: 28)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(controller.isOn ? "Awake — lid can be closed" : "Normal sleep")
                     .font(.headline)
-                HStack(spacing: 6) {
-                    if let badge {
-                        Text(badge.text)
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(badge.color.opacity(0.2)))
-                            .foregroundStyle(badge.color)
-                    }
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
+                Text(detail).font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
-            Toggle("", isOn: Binding(
-                get: { controller.isOn },
-                set: { $0 ? controller.switchOn() : controller.switchOff() }
-            ))
-            .labelsHidden()
-            .toggleStyle(.switch)
-            .help(controller.currentWindow != nil && controller.isOn
-                  ? "Turning off skips the rest of this schedule window"
-                  : "Keep the Mac awake now")
-        }
-    }
-
-    private var badge: (text: String, color: Color)? {
-        switch controller.status {
-        case .awake(.schedule, _): return ("SCHEDULE", .blue)
-        case .awake(.manual, _): return ("MANUAL", .orange)
-        case .skipped: return ("SKIPPED", .gray)
-        case .asleep: return nil
         }
     }
 
     private var detail: String {
-        switch controller.status {
-        case .awake(_, let until):
-            return until.map { "until \(AwakeController.time($0))" } ?? "until you turn it off"
-        case .skipped(let until):
-            return "schedule resumes after \(AwakeController.time(until))"
-        case .asleep(let next):
-            if !controller.scheduleEnabled { return "Schedule paused" }
-            if let next { return "Next schedule: \(AwakeController.dayTime(next))" }
-            return "No schedule"
+        switch (controller.mode, controller.isOn) {
+        case (_, true):
+            let until = controller.endsAt.map { "until \(AwakeController.time($0))" } ?? "until you switch it off"
+            return controller.mode == .schedule ? "By schedule, \(until)" : until.prefix(1).uppercased() + until.dropFirst()
+        case (.schedule, false):
+            if let next = controller.nextWindowStart {
+                return "Schedule starts \(AwakeController.dayTime(next))"
+            }
+            return "Schedule has no days selected"
+        default:
+            return "Mac sleeps as usual"
         }
     }
 
-    private var durationPicker: some View {
+    // MARK: - Mode details
+
+    private var durationRow: some View {
         HStack(spacing: 6) {
-            Text("Duration").font(.caption).foregroundStyle(.secondary)
-                .help("How long the switch keeps the Mac awake")
+            Text("For").font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             ForEach(AwakeController.durations, id: \.label) { choice in
                 Chip(label: choice.label, selected: controller.selectedDuration == choice.seconds) {
-                    controller.selectedDuration = choice.seconds
+                    controller.choose(duration: choice.seconds)
                 }
             }
         }
     }
 
-    // MARK: - Schedule
-
-    private var scheduleSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Label("Schedule", systemImage: "calendar").font(.subheadline.weight(.semibold))
-                Spacer()
-                Toggle("", isOn: Binding(
-                    get: { controller.scheduleEnabled },
-                    set: { controller.setScheduleEnabled($0) }
-                ))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-            }
-            let usable = controller.rules.filter(\.isUsable)
-            if usable.isEmpty {
-                Button("Add a window…", action: openSettings).buttonStyle(.link).font(.caption)
-            } else {
-                ForEach(usable) { rule in
-                    HStack {
-                        Text(rule.summary)
-                        Spacer()
-                        if controller.isRunning(rule) {
-                            Text("now").font(.caption2.weight(.semibold)).foregroundStyle(.blue)
-                        }
-                    }
-                    .font(.caption)
-                    .foregroundStyle(controller.scheduleEnabled ? .primary : .secondary)
-                }
-            }
+    private var scheduleRow: some View {
+        HStack {
+            Image(systemName: "calendar").foregroundStyle(.secondary)
+            Text(controller.schedule.summary).font(.callout)
+            Spacer()
+            Button("Edit…", action: openSettings).buttonStyle(.link).font(.caption)
         }
     }
 
@@ -184,8 +146,8 @@ private struct Chip: View {
         Button(action: action) {
             Text(label)
                 .font(.caption.weight(selected ? .semibold : .regular))
-                .frame(minWidth: 24)
-                .padding(.vertical, 2)
+                .frame(minWidth: 28)
+                .padding(.vertical, 3)
                 .padding(.horizontal, 3)
                 .background(
                     RoundedRectangle(cornerRadius: 5)

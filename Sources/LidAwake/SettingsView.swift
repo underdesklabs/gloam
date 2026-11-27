@@ -6,25 +6,11 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                if controller.rules.isEmpty {
-                    Text("No schedule yet. Add a window to keep the Mac awake automatically.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach($controller.rules) { $rule in
-                    RuleEditor(rule: $rule) {
-                        let id = rule.id
-                        controller.rules.removeAll { $0.id == id }
-                    }
-                }
-                Button {
-                    controller.rules.append(ScheduleRule())
-                } label: {
-                    Label("Add Window", systemImage: "plus")
-                }
+                ScheduleEditor(rule: $controller.schedule)
             } header: {
                 Text("Schedule")
             } footer: {
-                Text("The Mac stays awake while any window is running; overlapping windows run until the latest end. Switching off inside a window skips the rest of it (Resume Schedule undoes that). The schedule switch in the menu pauses every window. A window only starts while the Mac is awake: if it is asleep at that time, the window starts when it wakes.")
+                Text("Used when the mode is Schedule: the Mac stays awake inside this window and sleeps as usual outside it. The window only starts while the Mac is awake; if it is asleep at that time, the window starts when it wakes.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -53,28 +39,16 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480)
-        .frame(minHeight: 460)
+        .frame(width: 460)
+        .frame(minHeight: 400)
     }
 }
 
-private struct RuleEditor: View {
+private struct ScheduleEditor: View {
     @Binding var rule: ScheduleRule
-    let onDelete: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Toggle("", isOn: $rule.enabled).labelsHidden().toggleStyle(.switch).controlSize(.small)
-                Text(rule.summary).font(.headline)
-                Spacer()
-                Button(role: .destructive, action: onDelete) {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
-                .help("Delete this window")
-            }
-
             HStack(spacing: 4) {
                 ForEach(ScheduleRule.weekdayOrder, id: \.self) { day in
                     DayToggle(name: ScheduleRule.shortName(day), selected: rule.weekdays.contains(day)) {
@@ -94,9 +68,10 @@ private struct RuleEditor: View {
                     Text("next day").font(.caption).foregroundStyle(.secondary)
                 }
             }
+
+            Text(rule.summary).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
-        .opacity(rule.enabled ? 1 : 0.55)
     }
 
     /// Bridges minutes after midnight to the Date a DatePicker edits.
@@ -123,7 +98,7 @@ private struct DayToggle: View {
         Button(action: action) {
             Text(name)
                 .font(.caption.weight(selected ? .semibold : .regular))
-                .frame(width: 38, height: 22)
+                .frame(width: 40, height: 22)
                 .background(
                     RoundedRectangle(cornerRadius: 5)
                         .fill(selected ? Color.accentColor.opacity(0.3) : Color.secondary.opacity(0.12))

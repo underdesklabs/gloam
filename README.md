@@ -12,10 +12,13 @@ the lid is a separate sleep trigger.
 
 Click the menu bar icon (moon = normal sleep, sun = kept awake):
 
-- **Keep awake** switch, with a duration: 1h / 2h / 4h / 8h / ∞.
-- **Settings…** → **Schedule**: any number of windows, e.g. Weekdays 08:00–18:00.
-  A window turns on when it starts and off when it ends; turning off by hand keeps it
-  off until the next window. A window only starts while the Mac is awake.
+Pick one mode:
+
+- **Off** — normal sleep.
+- **On** — awake for 1h / 2h / 4h / 8h / ∞, then back to Off.
+- **Schedule** — awake inside one window (days + from/to, e.g. Weekdays 08:00–18:00,
+  set in **Settings…**), normal sleep outside it. The window only starts while the
+  Mac is awake. Schedule mode survives a restart; On does not.
 
 ## Safety
 
