@@ -45,7 +45,7 @@ struct PopoverView: View {
                     scheduleRow
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 24, maxHeight: 24, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
 
             if let note = controller.note {
                 Text(note).font(.caption).foregroundStyle(.orange)
@@ -60,13 +60,22 @@ struct PopoverView: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            HStack {
-                Button("Settings…", action: openSettings)
-                Spacer()
-                Button("Quit", action: quit)
-                    .help("Quitting restores normal sleep")
+            Divider()
+
+            VStack(spacing: 0) {
+                Button(action: openSettings) {
+                    MenuRowLabel(title: "Settings…", shortcut: "⌘,")
+                }
+                .keyboardShortcut(",", modifiers: .command)
+                Button(action: quit) {
+                    MenuRowLabel(title: "Quit LidAwake", shortcut: "⌘Q")
+                }
+                .keyboardShortcut("q", modifiers: .command)
+                .help("Quitting restores normal sleep")
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(HoverRowStyle())
+            // The hover background reaches past the content edge, like a system menu row.
+            .padding(.horizontal, -8)
         }
         .padding(14)
         .frame(width: 300)
@@ -119,12 +128,18 @@ struct PopoverView: View {
     }
 
     private var scheduleRow: some View {
-        HStack {
-            Image(systemName: "calendar").foregroundStyle(.secondary)
-            Text(controller.schedule.summary).font(.callout)
-            Spacer()
-            Button("Edit…", action: openSettings).buttonStyle(.link).font(.caption)
+        Button(action: openSettings) {
+            HStack {
+                Image(systemName: "calendar").foregroundStyle(.secondary)
+                Text(controller.schedule.summary).font(.callout)
+                Spacer()
+                Text("Edit").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+            }
         }
+        .buttonStyle(HoverRowStyle())
+        .padding(.horizontal, -8)
+        .help("Change the schedule")
     }
 
     // MARK: - Footer
@@ -149,6 +164,7 @@ private struct Chip: View {
     let label: String
     let selected: Bool
     let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -158,10 +174,56 @@ private struct Chip: View {
                 .padding(.vertical, 3)
                 .padding(.horizontal, 3)
                 .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(selected ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.12))
+                    RoundedRectangle(cornerRadius: 5).fill(fill)
                 )
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+
+    private var fill: Color {
+        if selected { return Color.accentColor.opacity(hovering ? 0.35 : 0.25) }
+        return Color.secondary.opacity(hovering ? 0.22 : 0.12)
+    }
+}
+
+/// A full-width row that gets a rounded background on hover and when pressed,
+/// like the rows of Control Center and system menu bar panels.
+private struct HoverRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Row(configuration: configuration)
+    }
+
+    private struct Row: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .contentShape(Rectangle())
+                .background(
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(Color.primary.opacity(configuration.isPressed ? 0.16 : hovering ? 0.08 : 0))
+                )
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+private struct MenuRowLabel: View {
+    let title: String
+    let shortcut: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(shortcut).foregroundStyle(.secondary)
+        }
+        .font(.callout)
     }
 }
