@@ -1,0 +1,43 @@
+# LidAwake
+
+A tiny menu bar switch that keeps an Apple Silicon MacBook awake with the lid closed,
+so a Claude Code session (Remote Control) keeps running while you are away.
+Turn it off and the Mac sleeps normally again.
+
+It toggles the kernel `SleepDisabled` flag with `pmset -a disablesleep 1/0`
+(undocumented by Apple, works on Apple Silicon). `caffeinate` cannot do this: closing
+the lid is a separate sleep trigger.
+
+## Safety
+
+- Turns off by itself when:
+  - the timer ends (1 / 2 / 4 / 8 hours, or until turned off),
+  - on battery and the charge falls to the floor (10 / 20 / 30 / 40 %, default 20 %),
+  - macOS reports serious or critical thermal pressure (on by default),
+  - the app quits or the Mac shuts down.
+- On launch it clears a flag left over from a crash. A reboot clears it too.
+- Checks run every 30 s; thermal changes are handled immediately.
+
+Still: do not leave the Mac running in a closed bag for hours.
+
+## Install
+
+```bash
+./scripts/install-sudoers.sh   # once, asks for your password
+./scripts/install-app.sh       # builds and opens ~/Applications/LidAwake.app
+```
+
+`install-sudoers.sh` adds `/etc/sudoers.d/lid-awake`, allowing only
+`/usr/bin/pmset -a disablesleep 1` and `... 0` without a password.
+
+Then, in the menu: **Open at Login** if you want it after every restart.
+
+## Check / undo
+
+```bash
+pmset -g | grep SleepDisabled   # "SleepDisabled 1" = on; no line = normal sleep
+sudo pmset -a disablesleep 0    # manual off
+./scripts/uninstall.sh          # remove app + sudoers rule, restore sleep
+```
+
+Requires macOS 13+, Swift (Command Line Tools are enough).
