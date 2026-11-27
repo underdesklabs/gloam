@@ -65,7 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.title = "LidAwake Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
+            // Open on the Space in use instead of jumping to another desktop.
+            window.collectionBehavior = [.moveToActiveSpace]
+            // Centered the first time, then wherever the user last left it.
             window.center()
+            window.setFrameAutosaveName("LidAwakeSettings")
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)
