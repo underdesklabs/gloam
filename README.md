@@ -1,60 +1,88 @@
-# LidAwake
+<p align="center">
+  <img src="Resources/AppIcon.iconset/icon_256x256.png" width="128" alt="Gloam app icon: a cream crescent moon cradling a small coral sun on a deep green background">
+</p>
 
-A tiny menu bar switch that keeps an Apple Silicon MacBook awake with the lid closed,
-so a Claude Code session (Remote Control) keeps running while you are away.
-Turn it off and the Mac sleeps normally again.
+<h1 align="center">Gloam</h1>
 
-It toggles the kernel `SleepDisabled` flag with `pmset -a disablesleep 1/0`
-(undocumented by Apple, works on Apple Silicon). `caffeinate` cannot do this: closing
-the lid is a separate sleep trigger.
+<p align="center"><strong>Stay awake, lid closed.</strong><br>
+A menu bar switch that keeps an Apple Silicon MacBook running with the lid shut,
+so builds, downloads and long agent sessions keep going while you are away.</p>
 
-## Use
+<p align="center">
+  <img alt="MIT license" src="https://img.shields.io/badge/license-MIT-0F4C48?style=flat-square">
+  <img alt="macOS 13 or later, Apple silicon" src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-303336?style=flat-square">
+</p>
 
-Click the menu bar icon (moon = normal sleep, sun = kept awake):
+> **Status: pre-release.** Build from source for now; a notarized DMG will follow.
 
-Pick one mode:
+## What it does
 
-- **Off** — normal sleep.
-- **On** — awake for 1h / 2h / 4h / 8h / ∞, then back to Off.
-- **Schedule** — awake inside one window (days + from/to, e.g. Weekdays 08:00–18:00,
-  set in **Settings…**), normal sleep outside it. The window only starts while the
-  Mac is awake. Schedule mode survives a restart; On does not.
+Click the menu bar icon (moon = normal sleep, sun = kept awake) and pick one mode:
+
+- **Off**: the Mac sleeps as usual.
+- **On**: awake for 1 h, 2 h, 4 h, 8 h or until you switch it off, then back to Off.
+- **Schedule**: awake inside one weekly window (days + from/to, for example weekdays
+  08:00–18:00, set in **Settings…**), normal sleep outside it. Schedule survives a restart; On does not.
+
+`caffeinate` cannot do this: closing the lid is a separate sleep trigger. Gloam sets the
+kernel `SleepDisabled` flag with `pmset -a disablesleep 1/0` (undocumented by Apple, works on
+Apple silicon) and clears it again when it should.
 
 ## Safety
 
-- Turns off by itself when:
-  - the timer ends (1 / 2 / 4 / 8 hours, or until turned off),
-  - on battery and the charge falls to the floor (10 / 20 / 30 / 40 %, default 20 %),
-  - macOS reports serious or critical thermal pressure (on by default),
-  - the app quits or the Mac shuts down.
-- On launch it clears a flag left over from a crash. A reboot clears it too.
-- Checks run every 30 s; thermal changes are handled immediately.
+Gloam turns normal sleep back on by itself, and tells you with a notification, when:
 
-Still: do not leave the Mac running in a closed bag for hours.
+- the timer or the schedule window ends;
+- the Mac is on battery and the charge falls to the floor you chose (10 / 20 / 30 / 40 %, default 20 %);
+- macOS reports serious or critical thermal pressure (on by default);
+- the app quits or the Mac shuts down.
+
+On launch it clears a flag left behind by a crash, and after every switch-off it reads the flag
+back to make sure sleep really returned (it retries once and tells you the manual command if not).
+Checks run every 15 seconds; thermal changes are handled immediately.
+
+Still: do not leave a Mac running in a closed bag for hours. It can get warm and drain the battery.
+Provided as is, under the MIT license.
 
 ## Install
 
 ```bash
-./scripts/make-dmg.sh          # build/LidAwake-<version>.dmg: drag into Applications
-./scripts/install-app.sh       # or: build and open ~/Applications/LidAwake.app directly
+./scripts/install-app.sh     # build and open ~/Applications/Gloam.app
+./scripts/make-dmg.sh        # or build/Gloam-<version>.dmg to drag into Applications
 ```
 
-The first **Keep Awake** asks for your password once, in the standard macOS dialog.
-It installs `/etc/sudoers.d/lid-awake`, allowing only
-`/usr/bin/pmset -a disablesleep 1` and `... 0` without a password.
-`./scripts/install-sudoers.sh` does the same from Terminal.
-
-The app is ad-hoc signed and not notarized. On another Mac, the first open needs
+Needs macOS 13+ and Swift (the Command Line Tools are enough to build).
+The app is ad-hoc signed and not notarized yet: on another Mac, the first open needs
 System Settings → Privacy & Security → **Open Anyway**.
 
-Then, in the menu: **Open at Login** if you want it after every restart.
+The first switch-on asks for your administrator password once, in the standard macOS dialog. It
+installs `/etc/sudoers.d/gloam`, which allows only `/usr/bin/pmset -a disablesleep 1` and
+`... 0` without a password. `./scripts/install-sudoers.sh` does the same from Terminal.
+Gloam makes no network connections and collects nothing.
 
-## Check / undo
+Optional: **Open at Login** in Settings.
+
+## Check and undo
 
 ```bash
 pmset -g | grep SleepDisabled   # "SleepDisabled 1" = on; no line = normal sleep
 sudo pmset -a disablesleep 0    # manual off
-./scripts/uninstall.sh          # remove app + sudoers rule, restore sleep
+./scripts/uninstall.sh          # remove the app and the sudoers rule, restore sleep
 ```
 
-Requires macOS 13+, Swift (Command Line Tools are enough).
+Deleting the app alone leaves the sudoers rule behind; use the uninstall script.
+
+## Develop
+
+```bash
+./scripts/test.sh               # unit tests (swift-testing; picks the Xcode toolchain)
+./scripts/build.sh              # build/Gloam.app, arm64, hardened runtime
+```
+
+Logic lives in the `GloamCore` library and is tested against fakes, so the tests never touch
+`pmset`. The menu bar app is a thin layer on top. Code map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Design rules and the icon: [docs/ART.md](docs/ART.md).
+
+## License
+
+[MIT](LICENSE) © 2026 Underdesk Labs

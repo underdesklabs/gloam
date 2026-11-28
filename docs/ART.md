@@ -1,4 +1,4 @@
-# Art direction (working name pending, so no text in any asset)
+# Art direction
 
 Independent of the Underdesk Labs studio brand (ink + Inter + terracotta). This product is warm, tactile and native-feeling.
 

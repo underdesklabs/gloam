@@ -1,0 +1,13 @@
+{
+  "enabledPlugins": {
+    "studio-core@studio": true
+  },
+  "extraKnownMarketplaces": {
+    "studio": {
+      "source": {
+        "source": "directory",
+        "path": "/Volumes/DATA/underdesklabs/studio-plugins"
+      }
+    }
+  }
+}
