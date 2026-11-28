@@ -10,5 +10,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/arm64-apple-macosx/release/LidAwake "$APP/Contents/MacOS/LidAwake"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-codesign --force --sign - "$APP"
+# Ad-hoc signature with the hardened runtime, as notarization will require.
+codesign --force --options runtime --sign - "$APP"
+codesign --verify --strict "$APP"
 echo "Built $APP"
