@@ -29,4 +29,10 @@ struct SettingsStoreTests {
         #expect(reopened.schedule == rule)
         #expect(reopened.mode == .schedule)
     }
+
+    @Test func unlimitedDurationIsRemembered() {
+        let defaults = makeTestDefaults()
+        SettingsStore(defaults: defaults).duration = nil
+        #expect(SettingsStore(defaults: defaults).duration == nil)
+    }
 }

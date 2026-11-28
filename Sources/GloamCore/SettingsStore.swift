@@ -19,8 +19,11 @@ public final class SettingsStore {
     /// The duration picked for On; nil runs until switched off.
     public var duration: TimeInterval? {
         get {
-            let saved = defaults.double(forKey: Keys.duration)
-            return saved > 0 ? saved : Config.defaultDuration
+            // 0 is how "until switched off" is stored; no value yet means the default.
+            guard let saved = defaults.object(forKey: Keys.duration) as? Double else {
+                return Config.defaultDuration
+            }
+            return saved > 0 ? saved : nil
         }
         set { defaults.set(newValue ?? 0, forKey: Keys.duration) }
     }
