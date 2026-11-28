@@ -1,0 +1,252 @@
+import Combine
+import Foundation
+
+/// The state machine behind the menu bar item: the mode, the on/off state and when it
+/// ends. The views only read it and call its methods; the app delegate forwards the
+/// periodic tick and the system events (wake, power off, thermal change).
+///
+/// One mode at a time:
+/// - Off: normal sleep.
+/// - On: awake for the chosen duration (or until switched off), then back to Off.
+/// - Schedule: awake while the schedule window runs, normal sleep outside it.
+@MainActor
+public final class AwakeController: ObservableObject {
+    public enum Mode: String {
+        case off, on, schedule
+    }
+
+    @Published public private(set) var mode: Mode = .off {
+        didSet { settings.mode = mode }
+    }
+    @Published public private(set) var isOn = false
+    /// When the current awake period ends; nil while asleep or when it runs until switched off.
+    @Published public private(set) var endsAt: Date?
+    @Published public private(set) var sudoReady = true
+    @Published public private(set) var note: String?
+    @Published public private(set) var battery: Battery
+    @Published public private(set) var thermal: ProcessInfo.ThermalState
+
+    @Published public private(set) var selectedDuration: TimeInterval? {
+        didSet { settings.duration = selectedDuration }
+    }
+    @Published public var batteryFloor: Int {
+        didSet { settings.batteryFloor = batteryFloor }
+    }
+    @Published public var stopOnThermal: Bool {
+        didSet { settings.stopOnThermal = stopOnThermal }
+    }
+    @Published public var schedule: ScheduleRule {
+        didSet {
+            settings.schedule = schedule
+            // A changed window is a new window: let it apply right away.
+            handledWindowStart = nil
+            tick()
+        }
+    }
+
+    private let power: PowerControlling
+    private let presenter: AppPresenting
+    private let settings: SettingsStore
+    private let calendar: Calendar
+    private let now: () -> Date
+    private let thermalState: () -> ProcessInfo.ThermalState
+    /// Start of the window already acted on. A window turns the Mac on once, so a safety
+    /// turn-off (battery, heat) inside it is not undone until the next window.
+    private var handledWindowStart: Date?
+
+    public init(
+        power: PowerControlling,
+        presenter: AppPresenting,
+        settings: SettingsStore,
+        calendar: Calendar = .current,
+        now: @escaping () -> Date = Date.init,
+        thermalState: @escaping () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState }
+    ) {
+        self.power = power
+        self.presenter = presenter
+        self.settings = settings
+        self.calendar = calendar
+        self.now = now
+        self.thermalState = thermalState
+        battery = power.battery()
+        thermal = thermalState()
+        selectedDuration = settings.duration
+        batteryFloor = settings.batteryFloor
+        stopOnThermal = settings.stopOnThermal
+        schedule = settings.schedule
+    }
+
+    public func start() {
+        sudoReady = power.isRuleInstalled()
+        // A leftover flag means the app quit or crashed while on: start from normal sleep.
+        if power.isSleepDisabled() {
+            power.setSleepDisabled(false)
+        }
+        // Only Schedule survives a restart; a manual On never comes back by itself.
+        if settings.mode == .schedule {
+            mode = .schedule
+        }
+        tick()
+    }
+
+    /// Restores normal sleep before the app quits.
+    public func stop() {
+        if isOn || power.isSleepDisabled() {
+            power.setSleepDisabled(false)
+        }
+    }
+
+    public func systemWillPowerOff() {
+        if isOn { turnOff() }
+    }
+
+    // MARK: - Mode
+
+    public func setMode(_ newMode: Mode) {
+        guard newMode != mode else { return }
+        note = nil
+        switch newMode {
+        case .off:
+            turnOff()
+            mode = .off
+        case .on:
+            if turnOn(until: selectedDuration.map { now().addingTimeInterval($0) }) {
+                mode = .on
+            } else {
+                // Refused (battery, heat, no permission): stay where we were.
+                objectWillChange.send()
+            }
+        case .schedule:
+            mode = .schedule
+            handledWindowStart = nil
+            if isOn { turnOff() }
+            tick()
+        }
+    }
+
+    /// Picks the duration for On; while On, restarts the countdown from now.
+    public func choose(duration: TimeInterval?) {
+        selectedDuration = duration
+        if mode == .on, isOn {
+            endsAt = duration.map { now().addingTimeInterval($0) }
+        }
+    }
+
+    public var nextWindowStart: Date? {
+        schedule.nextStart(after: now(), calendar: calendar)
+    }
+
+    // MARK: - Switching
+
+    private func turnOn(until end: Date?) -> Bool {
+        refreshReadings()
+        switch safetyStop {
+        case .lowBattery(let percent):
+            note = "Not turned on: battery \(percent)% ≤ \(batteryFloor)%"
+            return false
+        case .hot:
+            note = "Not turned on: Mac is too hot"
+            return false
+        case nil:
+            break
+        }
+        if !isOn, !power.setSleepDisabled(true) {
+            // First use (or rule removed): ask for the password once, then retry.
+            guard setUp(), power.setSleepDisabled(true) else { return false }
+        }
+        isOn = true
+        endsAt = end
+        return true
+    }
+
+    private func turnOff() {
+        if isOn || power.isSleepDisabled() {
+            power.setSleepDisabled(false)
+        }
+        isOn = false
+        endsAt = nil
+    }
+
+    /// Ends an awake period by itself: On goes back to Off, Schedule waits for the next window.
+    private func autoOff(_ reason: String) {
+        turnOff()
+        note = "Turned off at \(TimeFormat.time(now())): \(reason)"
+        if mode == .on {
+            mode = .off
+        }
+    }
+
+    /// Installs the sudoers rule through the macOS password dialog.
+    @discardableResult
+    public func setUp() -> Bool {
+        presenter.activate()
+        switch power.installSudoersRule() {
+        case .installed:
+            sudoReady = true
+            return true
+        case .cancelled:
+            sudoReady = false
+            return false
+        case .failed(let message):
+            sudoReady = false
+            presenter.showSetupFailure(message: message)
+            return false
+        }
+    }
+
+    // MARK: - Periodic checks
+
+    public func tick() {
+        refreshReadings()
+
+        // Follow the real flag, in case it was cleared from a terminal.
+        if isOn, !power.isSleepDisabled() {
+            isOn = false
+            endsAt = nil
+            if mode == .on {
+                mode = .off
+            }
+        }
+
+        if mode == .schedule {
+            applySchedule()
+        }
+        guard isOn else { return }
+
+        if let endsAt, now() >= endsAt {
+            autoOff(mode == .schedule ? "schedule ended" : "time is up")
+            return
+        }
+        switch safetyStop {
+        case .lowBattery(let percent):
+            autoOff("battery \(percent)%")
+        case .hot:
+            autoOff("Mac too hot")
+        case nil:
+            break
+        }
+    }
+
+    private func applySchedule() {
+        guard let window = schedule.window(containing: now(), calendar: calendar) else {
+            if isOn { turnOff() }
+            return
+        }
+        guard window.start != handledWindowStart else { return }
+        handledWindowStart = window.start
+        if turnOn(until: window.end) {
+            note = nil
+        }
+    }
+
+    private var safetyStop: StopReason? {
+        SafetyPolicy.stopReason(
+            battery: battery, thermal: thermal,
+            batteryFloor: batteryFloor, stopOnThermal: stopOnThermal)
+    }
+
+    private func refreshReadings() {
+        battery = power.battery()
+        thermal = thermalState()
+    }
+}

@@ -1,0 +1,57 @@
+import Foundation
+
+/// The user's choices, kept in UserDefaults. Tests pass their own suite.
+public final class SettingsStore {
+    private enum Keys {
+        static let duration = "duration"
+        static let floor = "batteryFloor"
+        static let thermal = "stopOnThermal"
+        static let schedule = "schedule"
+        static let mode = "mode"
+    }
+
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// The duration picked for On; nil runs until switched off.
+    public var duration: TimeInterval? {
+        get {
+            let saved = defaults.double(forKey: Keys.duration)
+            return saved > 0 ? saved : Config.defaultDuration
+        }
+        set { defaults.set(newValue ?? 0, forKey: Keys.duration) }
+    }
+
+    public var batteryFloor: Int {
+        get { defaults.object(forKey: Keys.floor) as? Int ?? Config.defaultBatteryFloor }
+        set { defaults.set(newValue, forKey: Keys.floor) }
+    }
+
+    public var stopOnThermal: Bool {
+        get { defaults.object(forKey: Keys.thermal) as? Bool ?? Config.defaultStopOnThermal }
+        set { defaults.set(newValue, forKey: Keys.thermal) }
+    }
+
+    public var schedule: ScheduleRule {
+        get {
+            guard
+                let data = defaults.data(forKey: Keys.schedule),
+                let saved = try? JSONDecoder().decode(ScheduleRule.self, from: data)
+            else { return ScheduleRule() }
+            return saved
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: Keys.schedule)
+            }
+        }
+    }
+
+    public var mode: AwakeController.Mode {
+        get { defaults.string(forKey: Keys.mode).flatMap(AwakeController.Mode.init(rawValue:)) ?? .off }
+        set { defaults.set(newValue.rawValue, forKey: Keys.mode) }
+    }
+}

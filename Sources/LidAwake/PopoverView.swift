@@ -1,3 +1,4 @@
+import LidAwakeCore
 import SwiftUI
 
 /// The panel shown when the menu bar icon is clicked.
@@ -68,7 +69,7 @@ struct PopoverView: View {
                 }
                 .keyboardShortcut(",", modifiers: .command)
                 Button(action: quit) {
-                    MenuRowLabel(title: "Quit LidAwake", shortcut: "⌘Q")
+                    MenuRowLabel(title: "Quit \(Config.appName)", shortcut: "⌘Q")
                 }
                 .keyboardShortcut("q", modifiers: .command)
                 .help("Quitting restores normal sleep")
@@ -101,11 +102,11 @@ struct PopoverView: View {
     private var detail: String {
         switch (controller.mode, controller.isOn) {
         case (_, true):
-            let until = controller.endsAt.map { "until \(AwakeController.time($0))" } ?? "until you switch it off"
+            let until = controller.endsAt.map { "until \(TimeFormat.time($0))" } ?? "until you switch it off"
             return controller.mode == .schedule ? "By schedule, \(until)" : until.prefix(1).uppercased() + until.dropFirst()
         case (.schedule, false):
             if let next = controller.nextWindowStart {
-                return "Schedule starts \(AwakeController.dayTime(next))"
+                return "Schedule starts \(TimeFormat.dayTime(next))"
             }
             return "Schedule has no days selected"
         default:
@@ -119,7 +120,7 @@ struct PopoverView: View {
         HStack(spacing: 6) {
             Text("For").font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            ForEach(AwakeController.durations, id: \.label) { choice in
+            ForEach(Config.durations, id: \.label) { choice in
                 Chip(label: choice.label, selected: controller.selectedDuration == choice.seconds) {
                     controller.choose(duration: choice.seconds)
                 }

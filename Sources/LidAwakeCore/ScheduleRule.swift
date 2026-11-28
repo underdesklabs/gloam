@@ -3,31 +3,41 @@ import Foundation
 /// One recurring window during which the Mac is kept awake, e.g. Mon–Fri 08:00–18:00.
 /// A window whose end is not after its start runs past midnight and belongs to the
 /// weekday it starts on (Fri 22:00–02:00 ends on Saturday at 02:00).
-struct ScheduleRule: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var enabled = true
+public struct ScheduleRule: Codable, Identifiable, Equatable {
+    public var id = UUID()
+    public var enabled = true
     /// Calendar weekday numbers: 1 = Sunday … 7 = Saturday.
-    var weekdays: Set<Int> = [2, 3, 4, 5, 6]
-    var startMinute = 8 * 60
-    var endMinute = 18 * 60
+    public var weekdays: Set<Int> = Config.defaultScheduleWeekdays
+    /// Minutes after midnight, wall-clock time.
+    public var startMinute = Config.defaultScheduleStartMinute
+    public var endMinute = Config.defaultScheduleEndMinute
+
+    public init() {}
+
+    public init(weekdays: Set<Int>, startMinute: Int, endMinute: Int, enabled: Bool = true) {
+        self.weekdays = weekdays
+        self.startMinute = startMinute
+        self.endMinute = endMinute
+        self.enabled = enabled
+    }
 
     /// Monday-first display order.
-    static let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
+    public static let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
 
-    static func shortName(_ weekday: Int) -> String {
+    public static func shortName(_ weekday: Int) -> String {
         Calendar.current.shortWeekdaySymbols[weekday - 1]
     }
 
-    static func clock(_ minute: Int) -> String {
+    public static func clock(_ minute: Int) -> String {
         String(format: "%02d:%02d", minute / 60, minute % 60)
     }
 
-    var isUsable: Bool {
+    public var isUsable: Bool {
         enabled && !weekdays.isEmpty && startMinute != endMinute
     }
 
     /// The window of this rule that contains `date`, if any.
-    func window(containing date: Date, calendar: Calendar = .current) -> DateInterval? {
+    public func window(containing date: Date, calendar: Calendar = .current) -> DateInterval? {
         guard isUsable else { return nil }
         let today = calendar.startOfDay(for: date)
         // A window that started yesterday may still be running past midnight.
@@ -45,7 +55,7 @@ struct ScheduleRule: Codable, Identifiable, Equatable {
     }
 
     /// The first window start strictly after `date`, within the next week.
-    func nextStart(after date: Date, calendar: Calendar = .current) -> Date? {
+    public func nextStart(after date: Date, calendar: Calendar = .current) -> Date? {
         guard isUsable else { return nil }
         let today = calendar.startOfDay(for: date)
         for offset in 0...7 {
@@ -70,7 +80,7 @@ struct ScheduleRule: Codable, Identifiable, Equatable {
         return DateInterval(start: start, end: end)
     }
 
-    var daysSummary: String {
+    public var daysSummary: String {
         switch weekdays {
         case []: return "No days"
         case Set(1...7): return "Every day"
@@ -81,7 +91,7 @@ struct ScheduleRule: Codable, Identifiable, Equatable {
         }
     }
 
-    var summary: String {
+    public var summary: String {
         "\(daysSummary) \(Self.clock(startMinute))–\(Self.clock(endMinute))"
     }
 }

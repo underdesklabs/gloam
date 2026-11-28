@@ -1,12 +1,19 @@
 import AppKit
 import Combine
+import LidAwakeCore
 import SwiftUI
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let controller = AwakeController()
+    private let controller = AwakeController(
+        power: PowerControl(),
+        presenter: AppKitPresenter(),
+        settings: SettingsStore()
+    )
     private var statusItem: NSStatusItem!
     private let popover = NSPopover()
     private var settingsWindow: NSWindow?
+    private var timer: Timer?
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -33,10 +40,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .store(in: &cancellables)
 
         controller.start()
+        observeSystemEvents()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         controller.stop()
+    }
+
+    private func observeSystemEvents() {
+        NotificationCenter.default
+            .publisher(for: ProcessInfo.thermalStateDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.controller.tick() }
+            .store(in: &cancellables)
+
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.publisher(for: NSWorkspace.didWakeNotification)
+            .sink { [weak self] _ in self?.controller.tick() }
+            .store(in: &cancellables)
+        workspace.publisher(for: NSWorkspace.willPowerOffNotification)
+            .sink { [weak self] _ in self?.controller.systemWillPowerOff() }
+            .store(in: &cancellables)
+
+        timer = Timer.scheduledTimer(withTimeInterval: Config.tickInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.controller.tick() }
+        }
     }
 
     private func updateIcon(on: Bool) {
@@ -62,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.performClose(nil)
         if settingsWindow == nil {
             let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(controller: controller)))
-            window.title = "LidAwake Settings"
+            window.title = "\(Config.appName) Settings"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             // Open on the Space in use instead of jumping to another desktop.

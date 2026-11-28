@@ -1,7 +1,9 @@
+import LidAwakeCore
 import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var controller: AwakeController
+    @State private var openAtLogin = LoginItem.isEnabled
 
     var body: some View {
         Form {
@@ -17,15 +19,18 @@ struct SettingsView: View {
 
             Section("Safety") {
                 Picker("Turn off below battery", selection: $controller.batteryFloor) {
-                    ForEach([10, 20, 30, 40], id: \.self) { Text("\($0)%").tag($0) }
+                    ForEach(Config.batteryFloorChoices, id: \.self) { Text("\($0)%").tag($0) }
                 }
                 Toggle("Turn off when the Mac is hot", isOn: $controller.stopOnThermal)
             }
 
             Section("General") {
                 Toggle("Open at Login", isOn: Binding(
-                    get: { controller.openAtLogin },
-                    set: { controller.setOpenAtLogin($0) }
+                    get: { openAtLogin },
+                    set: {
+                        LoginItem.setEnabled($0)
+                        openAtLogin = LoginItem.isEnabled
+                    }
                 ))
                 HStack {
                     Text("Permission")

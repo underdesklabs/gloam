@@ -5,10 +5,21 @@ let package = Package(
     name: "LidAwake",
     platforms: [.macOS(.v13)],
     targets: [
+        // Everything that can run without a UI: the state machine, the schedule, the safety
+        // policy, the settings and the real power layer.
+        .target(
+            name: "LidAwakeCore",
+            linkerSettings: [.linkedFramework("IOKit")]
+        ),
+        // The menu bar app: AppKit and SwiftUI only.
         .executableTarget(
             name: "LidAwake",
-            path: "Sources/LidAwake",
-            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("ServiceManagement")]
-        )
+            dependencies: ["LidAwakeCore"],
+            linkerSettings: [.linkedFramework("ServiceManagement")]
+        ),
+        .testTarget(
+            name: "LidAwakeCoreTests",
+            dependencies: ["LidAwakeCore"]
+        ),
     ]
 )
