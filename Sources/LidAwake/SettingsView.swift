@@ -82,14 +82,8 @@ private struct ScheduleEditor: View {
     /// Bridges minutes after midnight to the Date a DatePicker edits.
     private func minutes(_ keyPath: WritableKeyPath<ScheduleRule, Int>) -> Binding<Date> {
         Binding(
-            get: {
-                Calendar.current.startOfDay(for: Date())
-                    .addingTimeInterval(TimeInterval(rule[keyPath: keyPath] * 60))
-            },
-            set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                rule[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-            }
+            get: { ScheduleRule.date(minute: rule[keyPath: keyPath], on: Date()) ?? Date() },
+            set: { rule[keyPath: keyPath] = ScheduleRule.minute(of: $0) }
         )
     }
 }

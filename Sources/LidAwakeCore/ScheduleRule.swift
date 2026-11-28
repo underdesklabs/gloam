@@ -62,7 +62,7 @@ public struct ScheduleRule: Codable, Identifiable, Equatable {
             guard
                 let day = calendar.date(byAdding: .day, value: offset, to: today),
                 weekdays.contains(calendar.component(.weekday, from: day)),
-                let start = calendar.date(byAdding: .minute, value: startMinute, to: day),
+                let start = Self.date(minute: startMinute, on: day, calendar: calendar),
                 start > date
             else { continue }
             return start
@@ -71,13 +71,32 @@ public struct ScheduleRule: Codable, Identifiable, Equatable {
     }
 
     private func interval(startingOn day: Date, calendar: Calendar) -> DateInterval? {
-        guard let start = calendar.date(byAdding: .minute, value: startMinute, to: day) else { return nil }
         let endDayOffset = endMinute <= startMinute ? 1 : 0
         guard
+            let start = Self.date(minute: startMinute, on: day, calendar: calendar),
             let endDay = calendar.date(byAdding: .day, value: endDayOffset, to: day),
-            let end = calendar.date(byAdding: .minute, value: endMinute, to: endDay)
+            let end = Self.date(minute: endMinute, on: endDay, calendar: calendar)
         else { return nil }
         return DateInterval(start: start, end: end)
+    }
+
+    /// The wall-clock time `minute` (after midnight) on the day of `day`.
+    ///
+    /// Built from date components rather than by adding minutes to the start of the day,
+    /// which drifts by an hour on daylight saving change days. A time skipped by a spring
+    /// forward moves later by the gap (02:30 becomes 03:30); a time repeated by a fall back
+    /// resolves to its first occurrence.
+    public static func date(minute: Int, on day: Date, calendar: Calendar = .current) -> Date? {
+        var parts = calendar.dateComponents([.era, .year, .month, .day], from: day)
+        parts.hour = minute / 60
+        parts.minute = minute % 60
+        return calendar.date(from: parts)
+    }
+
+    /// Minutes after midnight shown on the wall clock at `date`.
+    public static func minute(of date: Date, calendar: Calendar = .current) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
     public var daysSummary: String {
@@ -95,3 +114,4 @@ public struct ScheduleRule: Codable, Identifiable, Equatable {
         "\(daysSummary) \(Self.clock(startMinute))–\(Self.clock(endMinute))"
     }
 }
+
