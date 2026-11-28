@@ -16,14 +16,15 @@ Focus: release prep for a free, open-source, direct-download Mac utility (rename
 | Hardened-runtime ad-hoc signed bundle with icon | done | `scripts/build.sh` |
 | LICENSE (MIT), README, CLAUDE.md, architecture doc | done | |
 | Popover images for README and website | done | rendered from the real SwiftUI views with fake data (inactive-window colors); real screenshots later |
-| Product page `/gloam/` + privacy (en/vi/ja) + support on underdesklabs.com | done | built and verified, not deployed; release switches in `website/src/products/gloam/config.ts` |
+| Product page `/gloam/` + privacy (en/vi/ja) + support on underdesklabs.com | done | deployed 2026-11-29 in the "Coming soon" state; release switches in `website/src/products/gloam/config.ts` |
 | Developer ID signing, notarization, DMG on GitHub Releases | idea | existing Apple membership; Quang approves each step |
 | Public repo + first release | idea | after the hand check, screenshots, page |
 | Privileged helper with watchdog, Sparkle, Pro, Homebrew, translations | parked | not racing the competitors (DECISIONS "Gloam") |
 
 ## Next
 - Quang hand-checks the signed build: first-run password dialog, switching on/off, notification on auto-off.
-- Quang approves the exact website deploy command (`web-cloudflare-deploy`); then flip the release switches in `config.ts`.
+- After the release: flip the switches in `website/src/products/gloam/config.ts` (`GLOAM_REPO_PUBLIC`, `GLOAM_DOWNLOAD_URL`), set `status: live` in `product.md`, redeploy (skill `web-cloudflare-deploy`).
+- Fill the privacy page placeholders (legal name, dates, contact) with Quang; the same placeholders exist on the live Flingus Circus page.
 - Developer ID + notarize + DMG, then make the repo public and publish v0.1.0.
 
 ## Open questions
