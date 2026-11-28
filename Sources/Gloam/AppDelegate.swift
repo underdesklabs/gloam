@@ -1,6 +1,6 @@
 import AppKit
 import Combine
-import LidAwakeCore
+import GloamCore
 import SwiftUI
 
 @MainActor
@@ -98,7 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.collectionBehavior = [.moveToActiveSpace]
             // Centered the first time, then wherever the user last left it.
             window.center()
-            window.setFrameAutosaveName("LidAwakeSettings")
+            window.setFrameAutosaveName("GloamSettings")
             settingsWindow = window
         }
         NSApp.activate(ignoringOtherApps: true)

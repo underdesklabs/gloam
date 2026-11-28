@@ -1,5 +1,5 @@
 import AppKit
-import LidAwakeCore
+import GloamCore
 
 struct AppKitPresenter: AppPresenting {
     func activate() {

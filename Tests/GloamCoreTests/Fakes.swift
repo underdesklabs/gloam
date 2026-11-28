@@ -1,5 +1,5 @@
 import Foundation
-@testable import LidAwakeCore
+@testable import GloamCore
 
 /// Stands in for `pmset`, `sudo` and IOKit. The flag only changes through `setSleepDisabled`.
 final class FakePower: PowerControlling {
@@ -58,7 +58,7 @@ final class TestClock {
 
 /// A UserDefaults suite of its own per test, so tests never share or leak settings.
 func makeTestDefaults() -> UserDefaults {
-    let name = "LidAwakeCoreTests.\(UUID().uuidString)"
+    let name = "GloamCoreTests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: name)!
     defaults.removePersistentDomain(forName: name)
     return defaults

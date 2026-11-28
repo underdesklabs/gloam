@@ -11,7 +11,7 @@ import IOKit.ps
 public struct PowerControl: PowerControlling {
     private static let pmset = "/usr/bin/pmset"
     private static let sudo = "/usr/bin/sudo"
-    private static let sudoersFile = "/etc/sudoers.d/lid-awake"
+    private static let sudoersFile = "/etc/sudoers.d/gloam"
 
     public init() {}
 

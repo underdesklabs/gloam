@@ -2,7 +2,7 @@ import Foundation
 
 /// The values a maintainer may want to change, in one place.
 public enum Config {
-    public static let appName = "LidAwake"
+    public static let appName = "Gloam"
 
     /// How often the app re-checks the timer, the battery, the heat and the schedule.
     public static let tickInterval: TimeInterval = 15

@@ -1,4 +1,4 @@
-import LidAwakeCore
+import GloamCore
 import SwiftUI
 
 /// The panel shown when the menu bar icon is clicked.

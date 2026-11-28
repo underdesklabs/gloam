@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import LidAwakeCore
+@testable import GloamCore
 
 /// Everything a controller under test talks to, plus helpers to build one.
 @MainActor
@@ -9,7 +9,7 @@ final class Harness {
     let notifier = FakeNotifier()
     let presenter = FakePresenter()
     let defaults = makeTestDefaults()
-    let calendar = LidAwakeCoreTests.calendar("Europe/Berlin")
+    let calendar = GloamCoreTests.calendar("Europe/Berlin")
     let clock: TestClock
     var thermal = ProcessInfo.ThermalState.nominal
 

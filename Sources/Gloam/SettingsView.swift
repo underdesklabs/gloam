@@ -1,4 +1,4 @@
-import LidAwakeCore
+import GloamCore
 import SwiftUI
 
 struct SettingsView: View {

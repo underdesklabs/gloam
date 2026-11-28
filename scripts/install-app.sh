@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 
 ./scripts/build.sh
 mkdir -p "$HOME/Applications"
-pkill -x LidAwake 2>/dev/null || true
-rm -rf "$HOME/Applications/LidAwake.app"
-cp -R build/LidAwake.app "$HOME/Applications/"
-open "$HOME/Applications/LidAwake.app"
-echo "Installed ~/Applications/LidAwake.app"
+pkill -x Gloam 2>/dev/null || true
+rm -rf "$HOME/Applications/Gloam.app"
+cp -R build/Gloam.app "$HOME/Applications/"
+open "$HOME/Applications/Gloam.app"
+echo "Installed ~/Applications/Gloam.app"

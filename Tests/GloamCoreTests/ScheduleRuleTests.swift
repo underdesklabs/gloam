@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import LidAwakeCore
+@testable import GloamCore
 
 struct ScheduleRuleTests {
     private let berlin = calendar("Europe/Berlin")

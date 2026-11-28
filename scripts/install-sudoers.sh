@@ -6,7 +6,7 @@
 set -euo pipefail
 
 USER_NAME="$(id -un)"
-RULE_FILE=/etc/sudoers.d/lid-awake
+RULE_FILE=/etc/sudoers.d/gloam
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 
