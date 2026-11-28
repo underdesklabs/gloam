@@ -1,7 +1,7 @@
 # Gloam — state
 
-Stage: prototype (since 2026-11-27) · Updated: 2026-11-29
-Focus: release prep for a free, open-source, direct-download Mac utility (rename to Gloam, tests, icon, README, website page). Not a revenue product.
+Stage: live (v0.1.0 pre-release, 2026-11-29) · Updated: 2026-11-29
+Focus: released as a free, open-source, direct-download pre-release (ad-hoc signed). Next real step is a notarized build; otherwise light maintenance only.
 
 ## Features
 | Feature | Status | Notes |
@@ -17,18 +17,17 @@ Focus: release prep for a free, open-source, direct-download Mac utility (rename
 | LICENSE (MIT), README, CLAUDE.md, architecture doc | done | |
 | Popover images for README and website | done | rendered from the real SwiftUI views with fake data (inactive-window colors); real screenshots later |
 | Product page `/gloam/` + privacy (en/vi/ja) + support on underdesklabs.com | done | deployed 2026-11-29 in the "Coming soon" state; release switches in `website/src/products/gloam/config.ts` |
-| Developer ID signing, notarization, DMG on GitHub Releases | idea | existing Apple membership; Quang approves each step |
-| Public repo + first release | idea | after the hand check, screenshots, page |
+| Developer ID signing + notarization | idea | needs a Developer ID Application certificate and an app-specific password (Quang creates them on the Apple site); then v0.1.1 |
+| Public repo + first release | done | repo public, GitHub Release v0.1.0 (pre-release) with DMG + SHA256SUMS; site page live 2026-11-29 |
 | Privileged helper with watchdog, Sparkle, Pro, Homebrew, translations | parked | not racing the competitors (DECISIONS "Gloam") |
 
 ## Next
-- Quang hand-checks the signed build: first-run password dialog, switching on/off, notification on auto-off.
-- After the release: flip the switches in `website/src/products/gloam/config.ts` (`GLOAM_REPO_PUBLIC`, `GLOAM_DOWNLOAD_URL`), set `status: live` in `product.md`, redeploy (skill `web-cloudflare-deploy`).
+- Get a Developer ID Application certificate and notarytool credentials (Quang), then sign, notarize and release v0.1.1; update the Install notes in README and on the site.
 - Fill the privacy page placeholders (legal name, dates, contact) with Quang; the same placeholders exist on the live Flingus Circus page.
-- Developer ID + notarize + DMG, then make the repo public and publish v0.1.0.
+- Real screenshots (Accessibility and Screen Recording are not granted to the agent terminal) when Quang wants them.
 
 ## Open questions
-- Does Notification permission behave in an ad-hoc signed bundle (it needs a bundle id and a signed app)?
+- Does the notification on auto-off appear in an ad-hoc signed bundle? Not checked on a real run (the Mac stayed on AC power, so no battery stop was triggered).
 - Developer ID: use the existing Individual account (legal name shows in the Gatekeeper dialog).
 
 ## Decisions
@@ -38,5 +37,6 @@ Focus: release prep for a free, open-source, direct-download Mac utility (rename
 - 2026-11-29: Copyright line "Underdesk Labs" (default; Quang can change it).
 
 ## Done
+- 2026-11-29: Real checks on the signed app: real power layer PASS 7/7 (sudo + pmset), launch without crash, Off-On-Off through the UI, first-run password dialog installed /etc/sudoers.d/gloam with exactly the two pmset commands. Released v0.1.0 and published the site page.
 - 2026-11-27: Prototype on the personal account: menu bar switch, timer, schedule, safety limits, DMG script.
 - 2026-11-29: Moved to the org (`underdesklabs/gloam`, private); split into `GloamCore` + app + tests; fixed turn-off verification, DST, silent schedule end, unlimited-duration memory; notifications; hardened runtime; icon; docs.
