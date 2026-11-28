@@ -47,6 +47,7 @@ public final class AwakeController: ObservableObject {
     }
 
     private let power: PowerControlling
+    private let notifier: Notifying
     private let presenter: AppPresenting
     private let settings: SettingsStore
     private let calendar: Calendar
@@ -60,6 +61,7 @@ public final class AwakeController: ObservableObject {
 
     public init(
         power: PowerControlling,
+        notifier: Notifying,
         presenter: AppPresenting,
         settings: SettingsStore,
         calendar: Calendar = .current,
@@ -67,6 +69,7 @@ public final class AwakeController: ObservableObject {
         thermalState: @escaping () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState }
     ) {
         self.power = power
+        self.notifier = notifier
         self.presenter = presenter
         self.settings = settings
         self.calendar = calendar
@@ -184,6 +187,9 @@ public final class AwakeController: ObservableObject {
                 return true
             }
         }
+        if !restoreFailed {
+            notifier.notify(title: "Mac cannot sleep", body: Self.restoreFailedNote)
+        }
         restoreFailed = true
         note = Self.restoreFailedNote
         return false
@@ -193,6 +199,7 @@ public final class AwakeController: ObservableObject {
     private func autoOff(_ reason: String) {
         if turnOff() {
             note = "Turned off at \(TimeFormat.time(now())): \(reason)"
+            notifier.notify(title: "\(Config.appName) turned off", body: "The Mac sleeps as usual again: \(reason).")
         }
         if mode == .on {
             mode = .off
@@ -235,15 +242,16 @@ public final class AwakeController: ObservableObject {
             restoreSleep()
         }
 
+        // Before the schedule check, which would end a finished window without a word.
+        if isOn, let endsAt, now() >= endsAt {
+            autoOff(mode == .schedule ? "schedule ended" : "time is up")
+            return
+        }
         if mode == .schedule {
             applySchedule()
         }
         guard isOn else { return }
 
-        if let endsAt, now() >= endsAt {
-            autoOff(mode == .schedule ? "schedule ended" : "time is up")
-            return
-        }
         switch safetyStop {
         case .lowBattery(let percent):
             autoOff("battery \(percent)%")

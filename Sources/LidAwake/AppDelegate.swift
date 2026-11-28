@@ -7,6 +7,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let controller = AwakeController(
         power: PowerControl(),
+        notifier: SystemNotifier(),
         presenter: AppKitPresenter(),
         settings: SettingsStore()
     )

@@ -44,6 +44,12 @@ final class FakePresenter: AppPresenting {
     func showSetupFailure(message: String) { failures.append(message) }
 }
 
+final class FakeNotifier: Notifying {
+    private(set) var sent: [(title: String, body: String)] = []
+
+    func notify(title: String, body: String) { sent.append((title, body)) }
+}
+
 final class TestClock {
     var now: Date
     init(_ now: Date) { self.now = now }

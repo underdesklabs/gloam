@@ -6,6 +6,7 @@ import Testing
 @MainActor
 final class Harness {
     let power = FakePower()
+    let notifier = FakeNotifier()
     let presenter = FakePresenter()
     let defaults = makeTestDefaults()
     let calendar = LidAwakeCoreTests.calendar("Europe/Berlin")
@@ -20,6 +21,7 @@ final class Harness {
     func makeController() -> AwakeController {
         AwakeController(
             power: power,
+            notifier: notifier,
             presenter: presenter,
             settings: SettingsStore(defaults: defaults),
             calendar: calendar,
@@ -206,6 +208,7 @@ struct AwakeControllerScheduleTests {
         controller.tick()
         #expect(!controller.isOn)
         #expect(controller.mode == .schedule)
+        #expect(controller.note?.hasSuffix("schedule ended") == true)
         #expect(controller.nextWindowStart == h.calendar.date(2026, 6, 11, 8))
     }
 
@@ -377,5 +380,77 @@ struct AwakeControllerRestoreSleepTests {
         h.power.clearFailures = 10
         let controller = h.startedController()
         #expect(controller.note == AwakeController.restoreFailedNote)
+    }
+}
+
+/// When the app turns the Mac back to normal sleep by itself, the user may be away from the
+/// popover, so a system notification says so.
+@MainActor
+struct AwakeControllerNotificationTests {
+    let h = Harness()
+
+    private var bodies: [String] { h.notifier.sent.map(\.body) }
+
+    @Test func timerEndNotifies() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.clock.advance(minutes: 60)
+        controller.tick()
+        #expect(h.notifier.sent.count == 1)
+        #expect(h.notifier.sent.first?.title == "\(Config.appName) turned off")
+        #expect(bodies.first?.hasSuffix("time is up.") == true)
+    }
+
+    @Test func scheduleEndNotifies() {
+        let controller = h.startedController()
+        controller.setMode(.schedule)
+        h.clock.now = h.calendar.date(2026, 6, 10, 18, 5)
+        controller.tick()
+        #expect(bodies.count == 1)
+        #expect(bodies.first?.hasSuffix("schedule ended.") == true)
+    }
+
+    @Test func safetyTurnOffNotifies() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.onBattery(12)
+        controller.tick()
+        #expect(bodies.first?.hasSuffix("battery 12%.") == true)
+
+        controller.setMode(.on)
+        #expect(controller.mode == .off)  // refused: the user is looking, no notification
+        h.power.batteryReading = Battery(percent: 90, onBattery: false)
+        controller.setMode(.on)
+        h.thermal = .critical
+        controller.tick()
+        #expect(bodies.count == 2)
+        #expect(bodies.last?.hasSuffix("Mac too hot.") == true)
+    }
+
+    @Test func userActionsDoNotNotify() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        controller.setMode(.off)
+        controller.setMode(.schedule)
+        controller.schedule.weekdays = [1]  // the current window disappears
+        #expect(h.notifier.sent.isEmpty)
+    }
+
+    @Test func stuckFlagNotifiesOncePerEpisode() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.power.clearFailures = 6
+        controller.setMode(.off)
+        controller.tick()
+        controller.tick()
+        #expect(h.notifier.sent.count == 1)
+        #expect(bodies.first == AwakeController.restoreFailedNote)
+
+        controller.tick()  // the fake now clears the flag
+        #expect(!h.power.flag)
+        controller.setMode(.on)
+        h.power.clearFailures = 2
+        controller.setMode(.off)
+        #expect(h.notifier.sent.count == 2)
     }
 }
