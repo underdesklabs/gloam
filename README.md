@@ -62,6 +62,8 @@ Provided as is, under the MIT license.
 
 ## Install
 
+Download `Gloam-<version>.dmg` from [Releases](https://github.com/underdesklabs/gloam/releases), open it and drag **Gloam** into Applications. Or build from source:
+
 ```bash
 ./scripts/install-app.sh     # build and open ~/Applications/Gloam.app
 ./scripts/make-dmg.sh        # or build/Gloam-<version>.dmg to drag into Applications
