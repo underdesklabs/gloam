@@ -15,16 +15,15 @@ Focus: release prep for a free, open-source, direct-download Mac utility (rename
 | App icon "Dusk dial" + reproducible build | done | `docs/ART.md`, `scripts/icon/` |
 | Hardened-runtime ad-hoc signed bundle with icon | done | `scripts/build.sh` |
 | LICENSE (MIT), README, CLAUDE.md, architecture doc | done | |
-| Real screenshots for README and website | idea | needs the app running on Quang's Mac (asks first: it switches real sleep) |
-| Product page `/gloam/` on underdesklabs.com | doing | built by an agent from `docs/ART.md`, not deployed |
+| Popover images for README and website | done | rendered from the real SwiftUI views with fake data (inactive-window colors); real screenshots later |
+| Product page `/gloam/` + privacy (en/vi/ja) + support on underdesklabs.com | done | built and verified, not deployed; release switches in `website/src/products/gloam/config.ts` |
 | Developer ID signing, notarization, DMG on GitHub Releases | idea | existing Apple membership; Quang approves each step |
 | Public repo + first release | idea | after the hand check, screenshots, page |
 | Privileged helper with watchdog, Sparkle, Pro, Homebrew, translations | parked | not racing the competitors (DECISIONS "Gloam") |
 
 ## Next
 - Quang hand-checks the signed build: first-run password dialog, switching on/off, notification on auto-off.
-- Screenshots (light + dark) for README and the website page.
-- Review the website page, then Quang approves the exact deploy command.
+- Quang approves the exact website deploy command (`web-cloudflare-deploy`); then flip the release switches in `config.ts`.
 - Developer ID + notarize + DMG, then make the repo public and publish v0.1.0.
 
 ## Open questions

@@ -13,7 +13,23 @@ so builds, downloads and long agent sessions keep going while you are away.</p>
   <img alt="macOS 13 or later, Apple silicon" src="https://img.shields.io/badge/macOS-13%2B%20%C2%B7%20Apple%20silicon-303336?style=flat-square">
 </p>
 
-> **Status: pre-release.** Build from source for now; a notarized DMG will follow.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-off-dark.png">
+    <img src="docs/images/popover-off-light.png" width="260" alt="Gloam popover in Off mode: Normal sleep, Mac sleeps as usual">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-on-dark.png">
+    <img src="docs/images/popover-on-light.png" width="260" alt="Gloam popover in On mode: Awake, lid can be closed, until 14:30, with 1h 2h 4h 8h and unlimited choices">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/popover-schedule-dark.png">
+    <img src="docs/images/popover-schedule-light.png" width="260" alt="Gloam popover in Schedule mode: weekdays 08:00 to 18:00">
+  </picture>
+</p>
+<p align="center"><sub>Rendered from the app's own SwiftUI views with sample data (the window is not active, so control colors are slightly muted).</sub></p>
+
+> **Status: pre-release (v0.1.0).** Ad-hoc signed, not notarized yet: see [Install](#install).
 
 ## What it does
 
