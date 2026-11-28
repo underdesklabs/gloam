@@ -7,6 +7,9 @@ public enum Config {
     /// How often the app re-checks the timer, the battery, the heat and the schedule.
     public static let tickInterval: TimeInterval = 15
 
+    /// Extra attempts to clear the SleepDisabled flag before reporting that it is stuck.
+    public static let restoreSleepRetries = 1
+
     /// The durations offered for On; `nil` runs until switched off.
     public static let durations: [DurationChoice] = [
         DurationChoice(label: "1h", seconds: 3600),

@@ -15,6 +15,8 @@ public final class AwakeController: ObservableObject {
         case off, on, schedule
     }
 
+    static let restoreFailedNote = "Normal sleep could not be restored. Run: sudo pmset -a disablesleep 0"
+
     @Published public private(set) var mode: Mode = .off {
         didSet { settings.mode = mode }
     }
@@ -50,6 +52,8 @@ public final class AwakeController: ObservableObject {
     private let calendar: Calendar
     private let now: () -> Date
     private let thermalState: () -> ProcessInfo.ThermalState
+    /// Set while the flag is on although the app is off, so the note can be cleared once it is gone.
+    private var restoreFailed = false
     /// Start of the window already acted on. A window turns the Mac on once, so a safety
     /// turn-off (battery, heat) inside it is not undone until the next window.
     private var handledWindowStart: Date?
@@ -80,7 +84,7 @@ public final class AwakeController: ObservableObject {
         sudoReady = power.isRuleInstalled()
         // A leftover flag means the app quit or crashed while on: start from normal sleep.
         if power.isSleepDisabled() {
-            power.setSleepDisabled(false)
+            restoreSleep()
         }
         // Only Schedule survives a restart; a manual On never comes back by itself.
         if settings.mode == .schedule {
@@ -91,9 +95,7 @@ public final class AwakeController: ObservableObject {
 
     /// Restores normal sleep before the app quits.
     public func stop() {
-        if isOn || power.isSleepDisabled() {
-            power.setSleepDisabled(false)
-        }
+        turnOff()
     }
 
     public func systemWillPowerOff() {
@@ -159,18 +161,39 @@ public final class AwakeController: ObservableObject {
         return true
     }
 
-    private func turnOff() {
-        if isOn || power.isSleepDisabled() {
-            power.setSleepDisabled(false)
-        }
+    /// Returns false when the flag is still set afterwards; the failure is already reported.
+    @discardableResult
+    private func turnOff() -> Bool {
+        let restored = isOn || power.isSleepDisabled() ? restoreSleep() : true
         isOn = false
         endsAt = nil
+        return restored
+    }
+
+    /// Clears the flag and reads it back, retrying before giving up: `pmset` can fail
+    /// (sudo rule removed, command error), and the Mac must not stay awake unnoticed.
+    @discardableResult
+    private func restoreSleep() -> Bool {
+        for _ in 0...Config.restoreSleepRetries {
+            power.setSleepDisabled(false)
+            if !power.isSleepDisabled() {
+                if restoreFailed {
+                    restoreFailed = false
+                    note = nil
+                }
+                return true
+            }
+        }
+        restoreFailed = true
+        note = Self.restoreFailedNote
+        return false
     }
 
     /// Ends an awake period by itself: On goes back to Off, Schedule waits for the next window.
     private func autoOff(_ reason: String) {
-        turnOff()
-        note = "Turned off at \(TimeFormat.time(now())): \(reason)"
+        if turnOff() {
+            note = "Turned off at \(TimeFormat.time(now())): \(reason)"
+        }
         if mode == .on {
             mode = .off
         }
@@ -199,13 +222,17 @@ public final class AwakeController: ObservableObject {
     public func tick() {
         refreshReadings()
 
-        // Follow the real flag, in case it was cleared from a terminal.
-        if isOn, !power.isSleepDisabled() {
+        let flag = power.isSleepDisabled()
+        if isOn, !flag {
+            // Follow the real flag, in case it was cleared from a terminal.
             isOn = false
             endsAt = nil
             if mode == .on {
                 mode = .off
             }
+        } else if !isOn, flag {
+            // Off, yet the Mac cannot sleep: a turn-off failed earlier. Keep trying.
+            restoreSleep()
         }
 
         if mode == .schedule {

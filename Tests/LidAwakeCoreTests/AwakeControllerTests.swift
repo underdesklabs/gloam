@@ -312,3 +312,70 @@ struct AwakeControllerLifecycleTests {
         #expect(!h.power.flag)
     }
 }
+
+/// Clearing the flag can fail (sudo rule removed, pmset error). The app must never show
+/// normal sleep while the Mac cannot sleep without saying so.
+@MainActor
+struct AwakeControllerRestoreSleepTests {
+    let h = Harness()
+
+    @Test func turnOffRetriesOnce() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.power.clearFailures = 1
+        controller.setMode(.off)
+        #expect(!h.power.flag)
+        #expect(controller.note == nil)
+        #expect(h.power.setCalls.suffix(2) == [false, false])
+    }
+
+    @Test func failedTurnOffIsReported() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.power.clearFailures = 2
+        controller.setMode(.off)
+        #expect(controller.mode == .off)
+        #expect(!controller.isOn)
+        #expect(h.power.flag)
+        #expect(controller.note == AwakeController.restoreFailedNote)
+    }
+
+    @Test func failedAutoOffIsReportedInsteadOfTheReason() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.power.clearFailures = 2
+        h.onBattery(5)
+        controller.tick()
+        #expect(controller.mode == .off)
+        #expect(controller.note == AwakeController.restoreFailedNote)
+    }
+
+    @Test func tickClearsAFlagLeftOnWhileOff() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.power.clearFailures = 2
+        controller.setMode(.off)
+        #expect(h.power.flag)
+
+        controller.tick()
+        #expect(!h.power.flag)
+        #expect(controller.note == nil)
+    }
+
+    @Test func tickKeepsReportingAFlagItCannotClear() {
+        let controller = h.startedController()
+        h.power.flag = true
+        h.power.clearFailures = 10
+        controller.tick()
+        #expect(h.power.flag)
+        #expect(!controller.isOn)
+        #expect(controller.note == AwakeController.restoreFailedNote)
+    }
+
+    @Test func leftoverFlagThatCannotBeClearedOnStartIsReported() {
+        h.power.flag = true
+        h.power.clearFailures = 10
+        let controller = h.startedController()
+        #expect(controller.note == AwakeController.restoreFailedNote)
+    }
+}
