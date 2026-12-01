@@ -65,7 +65,7 @@ exits 0, a silent false pass.
 ## Known limits and ideas
 
 - A killed app (`kill -9`) leaves the flag set until the next launch; a privileged helper with a
-  watchdog would fix it (not planned for now; see the decisions in `docs/state.md`).
+  watchdog would fix it (not planned for now; see the decisions in `docs/decisions.md`).
 - Deleting the app leaves `/etc/sudoers.d/gloam`; `scripts/uninstall.sh` removes it.
 - `pmset disablesleep` is undocumented; a future macOS may change it.
 - A schedule window refused at its start (low battery, heat) only sets a note, not a notification.

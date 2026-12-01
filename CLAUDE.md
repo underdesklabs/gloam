@@ -19,12 +19,12 @@ Free, open-source (MIT) macOS menu bar app: keeps an Apple Silicon MacBook awake
 - Never add a network call, analytics or auto-update without a recorded decision.
 
 ## Layout
-`Sources/GloamCore` logic (tested) · `Sources/Gloam` app shell · `Tests/GloamCoreTests` · `Resources` plist + icon · `scripts` · `docs`.
+`Sources/GloamCore` logic (tested) · `Sources/Gloam` app shell · `Tests/GloamCoreTests` · `Resources` plist + icon · `scripts` · `docs` · `tools` (`work.py` vendored from the template, `land-checks.sh`, `sync-vendored.sh`).
 
 ## Tunables
 All in `Sources/GloamCore/Config.swift` (tick interval, durations, battery floors, defaults). Never inline a changeable value.
 
 ## Read before…
-- `docs/state.md`: stage, features, next steps (trusted over conversation memory).
+- `docs/state.md` (cover page), `docs/work/<slug>.md` (open items; `python3 tools/work.py board`; read the item before touching it, edit only your own, `status: done` + a `Log:` trailer when finished), `docs/decisions.md` (before changing a decided rule; coordinator writes it), `docs/log/` (landings, lander only). Layout: `_org/PROCESS.md` "Docs map". Trusted over conversation memory.
 - `docs/ARCHITECTURE.md`: before changing the state machine, the power layer, the schedule math or the tests.
 - `docs/ART.md`: before touching the icon, colors, or the website page (`website/`, page `/gloam/`).
