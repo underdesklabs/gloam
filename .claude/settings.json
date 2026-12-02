@@ -1,6 +1,13 @@
 {
   "enabledPlugins": {
-    "studio-core@studio": true
+    "studio-core@studio": true,
+    "slack@claude-plugins-official": false,
+    "plugin-dev@claude-plugins-official": false,
+    "mcp-server-dev@claude-plugins-official": false,
+    "skill-creator@claude-plugins-official": false,
+    "claude-api@anthropic-agent-skills": false,
+    "gitkraken-hooks@gitkraken": false,
+    "gopls-lsp@claude-plugins-official": false
   },
   "extraKnownMarketplaces": {
     "studio": {
