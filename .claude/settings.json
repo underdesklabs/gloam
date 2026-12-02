@@ -9,5 +9,9 @@
         "path": "/Volumes/DATA/underdesklabs/studio-plugins"
       }
     }
-  }
+  },
+  "env": {
+    "CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"
+  },
+  "autoCompactWindow": 150000
 }
