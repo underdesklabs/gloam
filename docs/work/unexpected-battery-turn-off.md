@@ -4,7 +4,7 @@ status: done
 kind: bug
 priority: p2
 needs: agent
-updated: 2026-12-13
+updated: 2026-12-14
 ---
 # M2 Pro turned itself off: battery stops now pause and resume on the charger
 
@@ -29,4 +29,4 @@ charger". Cause found and the surrounding fixes landed; one decision is left for
 - Battery stop is a pause that resumes on the charger (D-20261213-3); 70 tests pass.
 
 ## Next
-- Replace the old LidAwake.app on the M2 Pro with Gloam (needs Quang at the Mac: admin password once).
+- None. 2026-12-14: Quang switched the M2 Pro from LidAwake to Gloam 0.1.2 (running, mode On, floor Never). Delete `/Applications/LidAwake.app` after a few quiet days.

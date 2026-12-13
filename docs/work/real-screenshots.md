@@ -4,7 +4,7 @@ status: ready
 kind: task
 priority: p3
 needs: quang
-updated: 2026-12-01
+updated: 2026-12-14
 ---
 # Real screenshots for README and website
 ## Decisions
@@ -17,4 +17,4 @@ Real screenshots when Quang wants them. Accessibility and Screen Recording are n
 ### Done when
 README and site use real screenshots of the signed app.
 ## Open findings
-none
+- 2026-12-14, Quang: the website popover image looks blurry. Cause: the PNGs are 744 px wide and the page shows them 744 CSS px wide, so a Retina screen upscales them 2x. Fix: images at 2x the display width (1488 px), real captures or a re-render; the renderer used on 2026-11-29 was not kept, keep the next one in `tools/`.
