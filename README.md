@@ -29,7 +29,7 @@ so builds, downloads and long agent sessions keep going while you are away.</p>
 </p>
 <p align="center"><sub>Rendered from the app's own SwiftUI views with sample data (the window is not active, so control colors are slightly muted).</sub></p>
 
-> **Status: pre-release (v0.1.0).** Ad-hoc signed, not notarized yet: see [Install](#install).
+> **Status: pre-release (v0.1.1).** Signed with Developer ID and notarized by Apple: see [Install](#install).
 
 ## What it does
 
@@ -70,8 +70,9 @@ Download `Gloam-<version>.dmg` from [Releases](https://github.com/underdesklabs/
 ```
 
 Needs macOS 13+ and Swift (the Command Line Tools are enough to build).
-The app is ad-hoc signed and not notarized yet: on another Mac, the first open needs
-System Settings → Privacy & Security → **Open Anyway**.
+Release DMGs are signed with Developer ID and notarized, so they open without extra steps. A build
+from source is ad-hoc signed: on another Mac its first open needs System Settings → Privacy &
+Security → **Open Anyway**.
 
 The first switch-on asks for your administrator password once, in the standard macOS dialog. It
 installs `/etc/sudoers.d/gloam`, which allows only `/usr/bin/pmset -a disablesleep 1` and

@@ -1,7 +1,7 @@
 # Gloam — state
 
-Stage: live (v0.1.0 pre-release, 2026-11-29) · Updated: 2026-12-13
-Focus: released as a free, open-source, direct-download pre-release (ad-hoc signed). Next real step is a notarized build; otherwise light maintenance only.
+Stage: live (v0.1.1 pre-release, notarized, 2026-12-13) · Updated: 2026-12-13
+Focus: v0.1.1 released 2026-12-13 as a Developer ID signed, notarized pre-release (GitHub Releases); light maintenance only.
 
 Cover page only; each kind of status has one home with one writer: `_org/PROCESS.md` "Docs map" and "Status docs format".
 - Open work: `docs/work/<slug>.md` (one item per file; `python3 "${STUDIO_CORE:-/Volumes/DATA/underdesklabs/studio-plugins/plugins/studio-core}/scripts/work.py" --root . board`, `new <slug> --title ...`). The owning agent edits only its item and sets `status: done` when finished; the lander deletes done items.

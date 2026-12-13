@@ -4,7 +4,7 @@ Free, open-source (MIT) macOS menu bar app: keeps an Apple Silicon MacBook awake
 
 ## Stack
 - Swift 6.2, SwiftPM, SwiftUI + AppKit, macOS 13+, arm64 only. No third-party dependencies. No network code (keep it that way; the privacy page says so).
-- Not a Godot product: studio plugin `studio-core` only. Distributed as a DMG (Developer ID + notarization later), never the Mac App Store (sandbox forbids `sudo`/`pmset`).
+- Not a Godot product: studio plugin `studio-core` only. Distributed as a Developer ID signed, notarized DMG (`scripts/notarize.sh`), never the Mac App Store (sandbox forbids `sudo`/`pmset`).
 
 ## Commands
 ```sh

@@ -1,22 +1,18 @@
 ---
 title: Developer ID signing and notarization (v0.1.1)
-status: blocked
+status: done
 kind: task
 priority: p2
-needs: quang
-blocked_by: Quang creates a Developer ID Application certificate and stores notarytool credentials (steps in scripts/notarize.sh)
+needs: agent
 updated: 2026-12-13
 ---
 # Developer ID signing and notarization (v0.1.1)
-## Decisions
-none (open: Developer ID would use the existing Individual account, so the legal name shows in the Gatekeeper dialog; Quang to confirm)
 ## Done
-- v0.1.0 ships as a hardened-runtime, ad-hoc signed bundle with icon (`scripts/build.sh`), GitHub Release pre-release with DMG + SHA256SUMS.
-- 2026-12-13: `scripts/notarize.sh` added (Developer ID sign of app and DMG, notarytool submit, staple, Gatekeeper check); `build.sh` / `make-dmg.sh` take `SIGN_IDENTITY`. Not run yet: the keychain on the M2 Pro holds only Apple Development and Apple Distribution certificates, no Developer ID Application.
+- 2026-12-13: certificate "Developer ID Application: Hong Quang Nguyen (3VLFQFGM5P)" created on developer.apple.com
+  (expires 2028-01-12; private key only in the login keychain of the M2 Pro). notarytool profile `gloam-notary` uses
+  the studio App Store Connect API key (`_org/SERVICES.md` "asc-api").
+- v0.1.1 notarized (submission f05081f6-1b97-4adf-957b-f1661176c37b, Accepted), stapled, released on GitHub as a
+  pre-release with DMG + SHA256SUMS.txt; the downloaded asset passes Gatekeeper as "Notarized Developer ID".
 ## Next
-### Goal
-Get a Developer ID Application certificate and notarytool credentials (Quang; one-time steps in the header of `scripts/notarize.sh`), bump the version to 0.1.1 in `Resources/Info.plist`, run `scripts/notarize.sh`, release v0.1.1; update the Install notes in README and on the site (release switches in `website/src/products/gloam/config.ts`).
-### Done when
-v0.1.1 DMG is signed with Developer ID, notarized and stapled; README and the site page match.
-## Open findings
-none
+- Website `/gloam/` still links v0.1.0 and shows the "not notarized" note: update `website/src/products/gloam/`
+  (config.ts download URL, drop `notNotarized`) and deploy with Quang's go (skill `web-cloudflare-deploy`).
