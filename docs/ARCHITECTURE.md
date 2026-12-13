@@ -45,8 +45,11 @@ One mode at a time: `off`, `on`, `schedule`. Only `schedule` is restored after a
   (`handledWindowStart`), so a safety turn-off inside it is not undone until the next window. The
   end check runs before the window check so a finished window is reported.
 - Safety (`SafetyPolicy`): battery at or below the floor while on battery (floor 0 = "Never", no
-  battery check), and serious/critical thermal state when enabled. A safety stop in `on` mode goes
-  to `off` and does not resume when the charger returns; the note it leaves carries the date. Checked on every tick and on thermal-state notifications.
+  battery check), and serious/critical thermal state when enabled. A battery stop is a pause:
+  the mode stays, `waitingForCharger` is set, and the next tick on AC turns it back on for what is
+  left of the timer (`pausedEnd`) or the current window; a timer or window that ended meanwhile
+  ends the pause, and any mode change cancels it. A heat stop in `on` mode goes to `off` and does
+  not resume. Notes carry the date. Checked on every tick and on thermal-state notifications.
 
 Time, calendar and thermal reading are injected, so tests drive the machine without waiting.
 

@@ -49,7 +49,9 @@ Apple silicon) and clears it again when it should.
 Gloam turns normal sleep back on by itself, and tells you with a notification, when:
 
 - the timer or the schedule window ends;
-- the Mac is on battery and the charge falls to the floor you chose (10 / 20 / 30 / 40 %, default 20 %, or Never);
+- the Mac is on battery and the charge falls to the floor you chose (10 / 20 / 30 / 40 %, default 20 %, or Never).
+  This one is a pause: On or Schedule stays selected, and it turns back on by itself when the
+  charger is connected (for what is left of the timer or the window);
 - macOS reports serious or critical thermal pressure (on by default);
 - the app quits or the Mac shuts down.
 

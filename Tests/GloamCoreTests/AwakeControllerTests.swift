@@ -98,15 +98,89 @@ struct AwakeControllerOnModeTests {
         #expect(controller.endsAt == h.clock.now.addingTimeInterval(7200))
     }
 
-    @Test func lowBatteryTurnsOff() {
+    @Test func lowBatteryPausesAndKeepsTheMode() {
         let controller = h.startedController()
         controller.setMode(.on)
         h.onBattery(20)
         controller.tick()
         #expect(!controller.isOn)
-        #expect(controller.mode == .off)
+        #expect(controller.mode == .on)
+        #expect(controller.waitingForCharger)
         #expect(!h.power.flag)
-        #expect(controller.note == "Turned itself off on \(TimeFormat.dateTime(h.clock.now)): on battery power, down to 20%")
+        #expect(controller.note == "Paused on \(TimeFormat.dateTime(h.clock.now)): on battery power, down to 20%. Back on when the charger is connected.")
+    }
+
+    @Test func chargerResumesForWhatIsLeftOfTheTimer() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        let end = h.clock.now.addingTimeInterval(3600)
+        h.clock.advance(minutes: 10)
+        h.onBattery(20)
+        controller.tick()
+
+        h.clock.advance(minutes: 20)
+        h.onBattery(15)
+        controller.tick()
+        #expect(!controller.isOn)  // still on battery
+
+        h.power.batteryReading = Battery(percent: 16, onBattery: false)
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(h.power.flag)
+        #expect(controller.mode == .on)
+        #expect(!controller.waitingForCharger)
+        #expect(controller.endsAt == end)
+        #expect(controller.note?.hasSuffix("charger connected") == true)
+    }
+
+    @Test func chargerResumesUntilSwitchedOff() {
+        h.defaults.removeObject(forKey: "duration")
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.onBattery(10)
+        controller.tick()
+        h.clock.advance(minutes: 600)
+        h.power.batteryReading = Battery(percent: 5, onBattery: false)
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(controller.endsAt == nil)
+    }
+
+    @Test func timerEndingWhilePausedGoesToOff() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.onBattery(20)
+        controller.tick()
+        h.clock.advance(minutes: 61)
+        h.power.batteryReading = Battery(percent: 18, onBattery: false)
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(!h.power.flag)
+        #expect(controller.mode == .off)
+        #expect(!controller.waitingForCharger)
+        #expect(controller.note?.hasSuffix("time ran out while paused") == true)
+    }
+
+    @Test func switchingOffCancelsThePause() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.onBattery(20)
+        controller.tick()
+        controller.setMode(.off)
+        #expect(!controller.waitingForCharger)
+        h.power.batteryReading = Battery(percent: 20, onBattery: false)
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(!h.power.flag)
+    }
+
+    @Test func heatDoesNotResume() {
+        let controller = h.startedController()
+        controller.setMode(.on)
+        h.thermal = .critical
+        controller.tick()
+        #expect(controller.mode == .off)
+        #expect(!controller.waitingForCharger)
     }
 
     @Test func batteryFloorNeverKeepsItOn() {
@@ -242,14 +316,43 @@ struct AwakeControllerScheduleTests {
         #expect(!h.power.flag)
     }
 
-    @Test func safetyTurnOffInsideAWindowIsNotUndone() {
+    @Test func chargerResumesInsideTheWindow() {
         let controller = h.startedController()
         controller.setMode(.schedule)
         h.onBattery(10)
         controller.tick()
         #expect(!controller.isOn)
+        #expect(controller.waitingForCharger)
 
-        h.power.batteryReading = Battery(percent: 90, onBattery: false)
+        h.power.batteryReading = Battery(percent: 11, onBattery: false)
+        h.clock.advance(minutes: 30)
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(controller.mode == .schedule)
+        #expect(controller.endsAt == h.calendar.date(2026, 6, 10, 18))
+    }
+
+    @Test func pauseEndsWithItsWindow() {
+        let controller = h.startedController()
+        controller.setMode(.schedule)
+        h.onBattery(10)
+        controller.tick()
+        h.clock.now = h.calendar.date(2026, 6, 10, 19)
+        controller.tick()
+        #expect(!controller.waitingForCharger)
+        h.power.batteryReading = Battery(percent: 11, onBattery: false)
+        controller.tick()
+        #expect(!controller.isOn)
+    }
+
+    @Test func heatTurnOffInsideAWindowIsNotUndone() {
+        let controller = h.startedController()
+        controller.setMode(.schedule)
+        h.thermal = .critical
+        controller.tick()
+        #expect(!controller.isOn)
+
+        h.thermal = .nominal
         h.clock.advance(minutes: 30)
         controller.tick()
         #expect(!controller.isOn)
@@ -439,6 +542,7 @@ struct AwakeControllerNotificationTests {
         controller.tick()
         #expect(bodies.first?.hasSuffix("down to 12%.") == true)
 
+        controller.setMode(.off)
         controller.setMode(.on)
         #expect(controller.mode == .off)  // refused: the user is looking, no notification
         h.power.batteryReading = Battery(percent: 90, onBattery: false)

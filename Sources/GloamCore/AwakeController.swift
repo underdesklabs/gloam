@@ -25,6 +25,9 @@ public final class AwakeController: ObservableObject {
     @Published public private(set) var endsAt: Date?
     @Published public private(set) var sudoReady = true
     @Published public private(set) var note: String?
+    /// Set after a battery stop in On or Schedule: the mode stays, and it turns back on
+    /// as soon as the charger is connected (if the timer or window has not ended).
+    @Published public private(set) var waitingForCharger = false
     @Published public private(set) var battery: Battery
     @Published public private(set) var thermal: ProcessInfo.ThermalState
 
@@ -58,6 +61,8 @@ public final class AwakeController: ObservableObject {
     /// Start of the window already acted on. A window turns the Mac on once, so a safety
     /// turn-off (battery, heat) inside it is not undone until the next window.
     private var handledWindowStart: Date?
+    /// End of the On period that a battery stop paused (nil = until switched off).
+    private var pausedEnd: Date?
 
     public init(
         power: PowerControlling,
@@ -98,6 +103,7 @@ public final class AwakeController: ObservableObject {
 
     /// Restores normal sleep before the app quits.
     public func stop() {
+        clearPause()
         turnOff()
     }
 
@@ -110,6 +116,7 @@ public final class AwakeController: ObservableObject {
     public func setMode(_ newMode: Mode) {
         guard newMode != mode else { return }
         note = nil
+        clearPause()
         switch newMode {
         case .off:
             turnOff()
@@ -207,6 +214,63 @@ public final class AwakeController: ObservableObject {
         }
     }
 
+    /// Battery stop: sleep as usual to save the charge, but keep the mode and come back on
+    /// the charger (`resumeOnCharger`).
+    private func pauseForBattery(percent: Int) {
+        let end = endsAt
+        guard turnOff() else {
+            // Sleep could not be restored (already reported): no pause to come back from.
+            if mode == .on { mode = .off }
+            return
+        }
+        let reason = "on battery power, down to \(percent)%"
+        waitingForCharger = true
+        pausedEnd = end
+        note = "Paused on \(TimeFormat.dateTime(now())): \(reason). Back on when the charger is connected."
+        notifier.notify(
+            title: "\(Config.appName) paused",
+            body: "The Mac sleeps as usual until the charger is connected: \(reason).")
+    }
+
+    private func clearPause() {
+        waitingForCharger = false
+        pausedEnd = nil
+    }
+
+    /// After a battery stop: turns back on once the Mac runs on the charger again, for what is
+    /// left of the timer or the schedule window.
+    private func resumeOnCharger() {
+        guard waitingForCharger, !isOn, !battery.onBattery else { return }
+        let end: Date?
+        switch mode {
+        case .on:
+            if let pausedEnd, now() >= pausedEnd {
+                clearPause()
+                mode = .off
+                note = "Turned itself off on \(TimeFormat.dateTime(now())): time ran out while paused"
+                return
+            }
+            end = pausedEnd
+        case .schedule:
+            guard let window = schedule.window(containing: now(), calendar: calendar) else {
+                // The window ended while paused: the next one starts as usual.
+                clearPause()
+                note = nil
+                return
+            }
+            handledWindowStart = window.start
+            end = window.end
+        case .off:
+            clearPause()
+            return
+        }
+        if turnOn(until: end) {
+            clearPause()
+            note = "Back on since \(TimeFormat.dateTime(now())): charger connected"
+            notifier.notify(title: "\(Config.appName) back on", body: "The charger is connected, so the Mac stays awake again.")
+        }
+    }
+
     /// Installs the sudoers rule through the macOS password dialog.
     @discardableResult
     public func setUp() -> Bool {
@@ -243,6 +307,8 @@ public final class AwakeController: ObservableObject {
             restoreSleep()
         }
 
+        resumeOnCharger()
+
         // Before the schedule check, which would end a finished window without a word.
         if isOn, let endsAt, now() >= endsAt {
             autoOff(mode == .schedule ? "schedule ended" : "time is up")
@@ -255,7 +321,7 @@ public final class AwakeController: ObservableObject {
 
         switch safetyStop {
         case .lowBattery(let percent):
-            autoOff("on battery power, down to \(percent)%")
+            pauseForBattery(percent: percent)
         case .hot:
             autoOff("Mac too hot")
         case nil:
@@ -266,11 +332,14 @@ public final class AwakeController: ObservableObject {
     private func applySchedule() {
         guard let window = schedule.window(containing: now(), calendar: calendar) else {
             if isOn { turnOff() }
+            // A pause ends with its window: outside it the Mac sleeps as usual anyway.
+            clearPause()
             return
         }
         guard window.start != handledWindowStart else { return }
         handledWindowStart = window.start
         if turnOn(until: window.end) {
+            clearPause()
             note = nil
         }
     }

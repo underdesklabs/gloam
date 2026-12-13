@@ -6,3 +6,6 @@ Append-only log of small product decisions, oldest first. Written by the coordin
 - D-20261129-2 · 2026-11-29 · not recorded · Renamed LidAwake to Gloam (10+ same-name repos in the niche). Bundle `com.underdesklabs.gloam`, sudoers file `/etc/sudoers.d/gloam`.
 - D-20261129-3 · 2026-11-29 · not recorded · Keep the sudoers mechanism for now; a privileged helper is the later fix for the "killed app leaves the flag on" gap.
 - D-20261129-4 · 2026-11-29 · not recorded · Copyright line "Underdesk Labs" (default; Quang can change it).
+- D-20261213-1 · 2026-12-13 · Quang · Release as a Developer ID signed, notarized DMG, not the Mac App Store ("oke, chắc theo cách này, triển luôn đi"; the store sandbox forbids `sudo`/`pmset`).
+- D-20261213-2 · 2026-12-13 · Quang · Battery floor gets a "Never" choice; a fresh install defaults On to "until switched off" (his request).
+- D-20261213-3 · 2026-12-13 · Quang · A battery stop is a pause: On/Schedule stays selected and turns back on when the charger is connected ("À vạy có luôn đi"). Heat stops still go to Off.

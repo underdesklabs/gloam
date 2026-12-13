@@ -100,6 +100,9 @@ struct PopoverView: View {
     }
 
     private var detail: String {
+        if controller.waitingForCharger, !controller.isOn {
+            return "Paused: back on when the charger is connected"
+        }
         switch (controller.mode, controller.isOn) {
         case (_, true):
             let until = controller.endsAt.map { "until \(TimeFormat.time($0))" } ?? "until you switch it off"

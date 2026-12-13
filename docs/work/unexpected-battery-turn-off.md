@@ -1,12 +1,12 @@
 ---
-title: After a battery stop, resume when the charger returns? (cause of the M2 Pro turn-offs found)
-status: ready
-kind: question
+title: M2 Pro turned itself off: battery stops now pause and resume on the charger
+status: done
+kind: bug
 priority: p2
-needs: quang
+needs: agent
 updated: 2026-12-13
 ---
-# After a battery stop, resume when the charger returns? (cause of the M2 Pro turn-offs found)
+# M2 Pro turned itself off: battery stops now pause and resume on the charger
 
 ## Goal
 Quang, 2026-12-13: the app on the M2 Pro goes from On back to Off by itself although the Mac is "always on the
@@ -26,13 +26,7 @@ charger". Cause found and the surrounding fixes landed; one decision is left for
 - Battery floor has a "Never" choice (`Config.batteryFloorNever`); a fresh install picks the unlimited duration.
 - The auto-off note carries the date and says "on battery power, down to N%".
 
-## Next
-- Quang decides: after a battery stop in On mode, turn back on by itself when AC returns (recommended: yes, keep
-  mode On and show "paused"), or keep today's behavior (Off until switched on again).
-- Quang: replace the old LidAwake.app on the M2 Pro with a current Gloam build (new sudoers file
-  `/etc/sudoers.d/gloam`, asks for the password once; the old `/etc/sudoers.d/lid-awake` can be removed).
+- Battery stop is a pause that resumes on the charger (D-20261213-3); 70 tests pass.
 
-## Done when
-- [x] Cause found with evidence from the affected Mac.
-- [x] Fix landed with a test; the note carries a date and reads clearly.
-- [ ] Decide with Quang: resume automatically when AC returns after a battery stop.
+## Next
+- Replace the old LidAwake.app on the M2 Pro with Gloam (needs Quang at the Mac: admin password once).
