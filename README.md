@@ -29,7 +29,7 @@ so builds, downloads and long agent sessions keep going while you are away.</p>
 </p>
 <p align="center"><sub>Rendered from the app's own SwiftUI views with sample data (the window is not active, so control colors are slightly muted).</sub></p>
 
-> **Status: pre-release (v0.1.1).** Signed with Developer ID and notarized by Apple: see [Install](#install).
+> **Status: pre-release (v0.1.2).** Signed with Developer ID and notarized by Apple: see [Install](#install).
 
 ## What it does
 

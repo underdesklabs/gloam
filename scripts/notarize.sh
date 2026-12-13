@@ -13,6 +13,8 @@
 #
 # Usage: ./scripts/notarize.sh            (identity found in the keychain, profile gloam-notary)
 #        SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=name ./scripts/notarize.sh
+#        NOTARY_KEY=AuthKey_X.p8 NOTARY_KEY_ID=X NOTARY_ISSUER=<uuid> ./scripts/notarize.sh
+#          (App Store Connect API key instead of a keychain profile)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,7 +36,12 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resource
 DMG="build/Gloam-$VERSION.dmg"
 
 codesign --verify --strict --deep build/Gloam.app
-xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
+if [ -n "${NOTARY_KEY:-}" ]; then
+  NOTARY_AUTH=(--key "$NOTARY_KEY" --key-id "${NOTARY_KEY_ID:?}" --issuer "${NOTARY_ISSUER:?}")
+else
+  NOTARY_AUTH=(--keychain-profile "$NOTARY_PROFILE")
+fi
+xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait
 xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
