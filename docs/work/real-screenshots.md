@@ -10,6 +10,7 @@ updated: 2026-12-14
 ## Decisions
 none
 ## Done
+- 2026-12-14: `tools/render-popover.sh` renders the real PopoverView with sample data at any scale; the website images are now 2x (1488 px) and sharp. README images (shown 260 px) kept.
 - Popover images for README and website are rendered from the real SwiftUI views with fake data (inactive-window colors).
 ## Next
 ### Goal
@@ -17,4 +18,4 @@ Real screenshots when Quang wants them. Accessibility and Screen Recording are n
 ### Done when
 README and site use real screenshots of the signed app.
 ## Open findings
-- 2026-12-14, Quang: the website popover image looks blurry. Cause: the PNGs are 744 px wide and the page shows them 744 CSS px wide, so a Retina screen upscales them 2x. Fix: images at 2x the display width (1488 px), real captures or a re-render; the renderer used on 2026-11-29 was not kept, keep the next one in `tools/`.
+- 2026-12-14, Quang: the website popover image looks blurry. Cause: the PNGs are 744 px wide and the page shows them 744 CSS px wide, so a Retina screen upscales them 2x. Fixed 2026-12-14 (re-render, deployed).
