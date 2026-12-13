@@ -147,6 +147,7 @@ struct PopoverView: View {
 
     private var batteryLine: String {
         guard let pct = controller.battery.percent else { return "—" }
+        guard controller.batteryFloor != Config.batteryFloorNever else { return "\(pct)%" }
         return "\(pct)% · off ≤ \(controller.batteryFloor)%"
     }
 

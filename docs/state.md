@@ -1,6 +1,6 @@
 # Gloam — state
 
-Stage: live (v0.1.0 pre-release, 2026-11-29) · Updated: 2026-12-01
+Stage: live (v0.1.0 pre-release, 2026-11-29) · Updated: 2026-12-13
 Focus: released as a free, open-source, direct-download pre-release (ad-hoc signed). Next real step is a notarized build; otherwise light maintenance only.
 
 Cover page only; each kind of status has one home with one writer: `_org/PROCESS.md` "Docs map" and "Status docs format".

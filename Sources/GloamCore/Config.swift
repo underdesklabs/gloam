@@ -18,9 +18,12 @@ public enum Config {
         DurationChoice(label: "8h", seconds: 28800),
         DurationChoice(label: "∞", seconds: nil),
     ]
-    public static let defaultDuration: TimeInterval = 3600
+    /// What a fresh install picks for On; `nil` runs until switched off.
+    public static let defaultDuration: TimeInterval? = nil
 
-    public static let batteryFloorChoices = [10, 20, 30, 40]
+    /// Stored as the battery floor when the user picks "Never": the charge level is not checked.
+    public static let batteryFloorNever = 0
+    public static let batteryFloorChoices = [batteryFloorNever, 10, 20, 30, 40]
     public static let defaultBatteryFloor = 20
     public static let defaultStopOnThermal = true
 

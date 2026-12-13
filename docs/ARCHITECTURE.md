@@ -44,8 +44,9 @@ One mode at a time: `off`, `on`, `schedule`. Only `schedule` is restored after a
 - `schedule`: `ScheduleRule.window(containing:)` decides. A window turns the Mac on once
   (`handledWindowStart`), so a safety turn-off inside it is not undone until the next window. The
   end check runs before the window check so a finished window is reported.
-- Safety (`SafetyPolicy`): battery at or below the floor while on battery, and serious/critical
-  thermal state when enabled. Checked on every tick and on thermal-state notifications.
+- Safety (`SafetyPolicy`): battery at or below the floor while on battery (floor 0 = "Never", no
+  battery check), and serious/critical thermal state when enabled. A safety stop in `on` mode goes
+  to `off` and does not resume when the charger returns; the note it leaves carries the date. Checked on every tick and on thermal-state notifications.
 
 Time, calendar and thermal reading are injected, so tests drive the machine without waiting.
 

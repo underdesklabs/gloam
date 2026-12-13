@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds the app and packs it into build/Gloam-<version>.dmg
-# (drag Gloam into Applications). Not notarized: on another Mac, the first open
-# needs System Settings > Privacy & Security > Open Anyway.
+# (drag Gloam into Applications). Ad-hoc signed unless SIGN_IDENTITY is set (see build.sh);
+# an ad-hoc build needs System Settings > Privacy & Security > Open Anyway on another Mac.
+# For a notarized release use scripts/notarize.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,4 +17,7 @@ cp -R build/Gloam.app "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname Gloam -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
+if [ "${SIGN_IDENTITY:--}" != "-" ]; then
+    codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+fi
 echo "Built $DMG"

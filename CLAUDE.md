@@ -11,6 +11,7 @@ Free, open-source (MIT) macOS menu bar app: keeps an Apple Silicon MacBook awake
 ./scripts/test.sh         # unit tests; selects Xcode for this run (swift-testing needs it)
 ./scripts/build.sh        # build/Gloam.app (arm64, hardened runtime, ad-hoc signed)
 ./scripts/make-dmg.sh     # build/Gloam-<version>.dmg
+./scripts/notarize.sh     # release: Developer ID sign + notarize + staple (uploads to Apple; Quang's go)
 ./scripts/icon/make-icon.sh   # rebuild the icon from its geometry (needs Chrome)
 ```
 

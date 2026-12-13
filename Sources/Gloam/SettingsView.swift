@@ -18,8 +18,10 @@ struct SettingsView: View {
             }
 
             Section("Safety") {
-                Picker("Turn off below battery", selection: $controller.batteryFloor) {
-                    ForEach(Config.batteryFloorChoices, id: \.self) { Text("\($0)%").tag($0) }
+                Picker("On battery power, turn off at", selection: $controller.batteryFloor) {
+                    ForEach(Config.batteryFloorChoices, id: \.self) {
+                        Text($0 == Config.batteryFloorNever ? "Never" : "\($0)%").tag($0)
+                    }
                 }
                 Toggle("Turn off when the Mac is hot", isOn: $controller.stopOnThermal)
             }

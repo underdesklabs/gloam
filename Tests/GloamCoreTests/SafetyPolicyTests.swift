@@ -19,6 +19,11 @@ struct SafetyPolicyTests {
         #expect(result == (stops ? .lowBattery(percent: percent) : nil))
     }
 
+    @Test(arguments: [50, 1, 0])
+    func batteryFloorNeverIgnoresTheCharge(percent: Int) {
+        #expect(reason(percent: percent, onBattery: true, floor: Config.batteryFloorNever) == nil)
+    }
+
     @Test func batteryFloorIgnoredOnAC() {
         #expect(reason(percent: 5, onBattery: false) == nil)
     }

@@ -16,6 +16,8 @@ final class Harness {
     /// Wednesday 2026-06-10 10:00, inside the default Mon–Fri 08:00–18:00 window.
     init() {
         clock = TestClock(calendar.date(2026, 6, 10, 10))
+        // Most tests want a countdown; a fresh install runs until switched off.
+        SettingsStore(defaults: defaults).duration = 3600
     }
 
     func makeController() -> AwakeController {
@@ -51,7 +53,7 @@ struct AwakeControllerOnModeTests {
         #expect(controller.mode == .on)
         #expect(controller.isOn)
         #expect(h.power.flag)
-        #expect(controller.endsAt == h.clock.now.addingTimeInterval(Config.defaultDuration))
+        #expect(controller.endsAt == h.clock.now.addingTimeInterval(3600))
     }
 
     @Test func timerEndGoesBackToOff() {
@@ -67,6 +69,15 @@ struct AwakeControllerOnModeTests {
         #expect(controller.mode == .off)
         #expect(!h.power.flag)
         #expect(controller.note?.hasSuffix("time is up") == true)
+    }
+
+    @Test func freshInstallRunsUntilSwitchedOff() {
+        h.defaults.removeObject(forKey: "duration")
+        let controller = h.startedController()
+        controller.setMode(.on)
+        #expect(controller.isOn)
+        #expect(controller.selectedDuration == nil)
+        #expect(controller.endsAt == nil)
     }
 
     @Test func unlimitedDurationNeverEnds() {
@@ -95,7 +106,18 @@ struct AwakeControllerOnModeTests {
         #expect(!controller.isOn)
         #expect(controller.mode == .off)
         #expect(!h.power.flag)
-        #expect(controller.note?.hasSuffix("battery 20%") == true)
+        #expect(controller.note == "Turned itself off on \(TimeFormat.dateTime(h.clock.now)): on battery power, down to 20%")
+    }
+
+    @Test func batteryFloorNeverKeepsItOn() {
+        let controller = h.startedController()
+        controller.batteryFloor = Config.batteryFloorNever
+        controller.setMode(.on)
+        h.onBattery(3)
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(controller.mode == .on)
+        #expect(controller.note == nil)
     }
 
     @Test func heatTurnsOff() {
@@ -146,7 +168,7 @@ struct AwakeControllerRefusalTests {
         #expect(controller.mode == .off)
         #expect(!controller.isOn)
         #expect(!h.power.flag)
-        #expect(controller.note == "Not turned on: battery 15% ≤ 20%")
+        #expect(controller.note == "Not turned on: on battery power at 15% (limit 20%)")
     }
 
     @Test func refusedWhenHot() {
@@ -415,7 +437,7 @@ struct AwakeControllerNotificationTests {
         controller.setMode(.on)
         h.onBattery(12)
         controller.tick()
-        #expect(bodies.first?.hasSuffix("battery 12%.") == true)
+        #expect(bodies.first?.hasSuffix("down to 12%.") == true)
 
         controller.setMode(.on)
         #expect(controller.mode == .off)  // refused: the user is looking, no notification

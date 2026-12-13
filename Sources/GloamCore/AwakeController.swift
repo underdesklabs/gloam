@@ -147,7 +147,7 @@ public final class AwakeController: ObservableObject {
         refreshReadings()
         switch safetyStop {
         case .lowBattery(let percent):
-            note = "Not turned on: battery \(percent)% ≤ \(batteryFloor)%"
+            note = "Not turned on: on battery power at \(percent)% (limit \(batteryFloor)%)"
             return false
         case .hot:
             note = "Not turned on: Mac is too hot"
@@ -198,7 +198,8 @@ public final class AwakeController: ObservableObject {
     /// Ends an awake period by itself: On goes back to Off, Schedule waits for the next window.
     private func autoOff(_ reason: String) {
         if turnOff() {
-            note = "Turned off at \(TimeFormat.time(now())): \(reason)"
+            // Dated: the note stays until the next mode change, which can be days later.
+            note = "Turned itself off on \(TimeFormat.dateTime(now())): \(reason)"
             notifier.notify(title: "\(Config.appName) turned off", body: "The Mac sleeps as usual again: \(reason).")
         }
         if mode == .on {
@@ -254,7 +255,7 @@ public final class AwakeController: ObservableObject {
 
         switch safetyStop {
         case .lowBattery(let percent):
-            autoOff("battery \(percent)%")
+            autoOff("on battery power, down to \(percent)%")
         case .hot:
             autoOff("Mac too hot")
         case nil:

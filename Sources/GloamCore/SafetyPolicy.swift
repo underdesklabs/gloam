@@ -8,13 +8,15 @@ public enum StopReason: Equatable, Sendable {
 
 public enum SafetyPolicy {
     /// The battery floor only applies on battery power: on AC the Mac keeps charging.
+    /// `Config.batteryFloorNever` switches the battery check off.
     public static func stopReason(
         battery: Battery,
         thermal: ProcessInfo.ThermalState,
         batteryFloor: Int,
         stopOnThermal: Bool
     ) -> StopReason? {
-        if battery.onBattery, let percent = battery.percent, percent <= batteryFloor {
+        if batteryFloor != Config.batteryFloorNever, battery.onBattery,
+           let percent = battery.percent, percent <= batteryFloor {
             return .lowBattery(percent: percent)
         }
         if stopOnThermal, isHot(thermal) {

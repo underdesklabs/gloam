@@ -1,40 +1,38 @@
 ---
-title: Gloam turns off by itself on the M2 Pro while on AC (note shows battery 20%)
+title: After a battery stop, resume when the charger returns? (cause of the M2 Pro turn-offs found)
 status: ready
-kind: bug
+kind: question
 priority: p2
-needs: agent
+needs: quang
 updated: 2026-12-13
 ---
-# Gloam turns off by itself on the M2 Pro while on AC (note shows battery 20%)
+# After a battery stop, resume when the charger returns? (cause of the M2 Pro turn-offs found)
 
 ## Goal
-Find and fix why Gloam goes from On back to Off by itself. Quang, 2026-12-13: the old build on the M1 Pro never
-turned off; the refactored build he installed on the M2 Pro turns off again and again. Fix later (his call).
+Quang, 2026-12-13: the app on the M2 Pro goes from On back to Off by itself although the Mac is "always on the
+charger". Cause found and the surrounding fixes landed; one decision is left for Quang.
 
-## Report (2026-12-13, Quang)
-- Popover note: "Turned off at 19:32: battery 20%", mode Off, while the battery is full.
-- He says the Mac was on the charger all of the day before.
+## Cause (evidence from the M2 Pro `macbook-pro`, 2026-12-13)
+- The battery reading was right: the Mac did run on battery. `pmset -g log` shows it switching to battery on
+  2026-12-07 (02:18, 05:19, 12:43) and 2026-12-09 (15:54, 17:14, 18:27), draining about 0.6 %/min under load, and
+  reaching 20% at 19:35 on 2026-12-09: the popover note "Turned off at 19:32: battery 20%". It then ran down to 1%
+  and got AC back at 02:54 on 2026-12-10. So the charger or cable drops (or was unplugged); charger reports 60 W.
+- The note had no date, so on 2026-12-13 it read like a fresh event on a full battery.
+- Not a refactor regression: the app installed and running on this Mac is the old `/Applications/LidAwake.app`
+  (built 2026-11-27, bundle `io.github.quangnguyen98.lidawake`, running since 2026-12-01), not Gloam. That is why the
+  earlier check found no Gloam process. Old and new builds share the same rule (floor 20%, On -> Off, no resume).
 
-## What the code does (read, not run)
-- `AwakeController.tick` -> `safetyStop` -> `autoOff("battery N%")`: fires only when `battery.onBattery` and
-  `percent <= batteryFloor` (default 20). Mode On then becomes Off and never resumes; the note has a time but no date.
-- `PowerControl.battery()`: `onBattery` = `IOPSGetProvidingPowerSourceType == kIOPSBatteryPowerValue`; percent =
-  current * 100 / max of the first power source that has both keys.
+## Done
+- Battery floor has a "Never" choice (`Config.batteryFloorNever`); a fresh install picks the unlimited duration.
+- The auto-off note carries the date and says "on battery power, down to N%".
 
-## Hypotheses (none verified)
-- The reading is right and the Mac did run on battery (charger or cable dropping, low-wattage source, lid-closed
-  dock) down to 20%, then charged again.
-- The reading is wrong: first source in the list is not the internal battery, or a transient value at wake.
-- Something else turned it off and the note is stale from an earlier day (no date on the note).
-
-## Open facts to collect first
-- The agent checked the Mac named `macbook-pro` (M2 Pro) on 2026-12-13 about 11:00: no Gloam process, no Gloam.app
-  outside `build/`, no launchd or unified-log lines for Gloam, `SleepDisabled 0`, battery 100% on AC. Quang saw Gloam
-  running on his M2 Pro at the same time: find out which install he means and why the check missed it.
-- `pmset -g log` around the turn-off time (power source changes, battery level) on the affected Mac.
+## Next
+- Quang decides: after a battery stop in On mode, turn back on by itself when AC returns (recommended: yes, keep
+  mode On and show "paused"), or keep today's behavior (Off until switched on again).
+- Quang: replace the old LidAwake.app on the M2 Pro with a current Gloam build (new sudoers file
+  `/etc/sudoers.d/gloam`, asks for the password once; the old `/etc/sudoers.d/lid-awake` can be removed).
 
 ## Done when
-- [ ] Cause found with evidence from the affected Mac.
-- [ ] Fix landed with a test; the note carries a date and reads clearly ("Turned off at" was read as "off until").
+- [x] Cause found with evidence from the affected Mac.
+- [x] Fix landed with a test; the note carries a date and reads clearly.
 - [ ] Decide with Quang: resume automatically when AC returns after a battery stop.
