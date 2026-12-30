@@ -19,11 +19,11 @@ Tie-breaker: legibility at menu bar size (18 pt, template image) wins.
 ## Palette tokens
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| bg | #F7F3EA | #10201F | page / window background |
+| bg | #F3F6F5 | #10201F | page / window background |
 | surface | #FFFFFF | #172B29 | cards, popover |
 | text | #14201F | #F2EBDC | body text |
 | text-muted | #5B6B68 | #9DB0AB | secondary text (4.5:1+ on bg) |
-| line | #DDD5C4 | #27403D | hairlines, 1 px |
+| line | #D4DDD9 | #27403D | hairlines, 1 px |
 | pine (brand) | #0F4C48 | #4FB3A8 | headings accents, links, icon body |
 | sun (accent) | #D9481F | #FF7A52 | the "on" state, primary button, focus |
 | moon | #F6EAD2 | #F6EAD2 | moon glyph, highlights on pine |
@@ -47,3 +47,4 @@ SF Pro Text/Display for everything (`-apple-system, "SF Pro Text", system-ui`), 
 
 ## Changelog
 - 2026-11-29: first direction (pine, cream moon, coral sun). Rejected: amber on dark blue (competitor), dark ink minimal (studio brand).
+- 2026-12-30: refined light-mode background from warm cream `#F7F3EA` / `#DDD5C4` to cool mist `#F3F6F5` / `#D4DDD9` to match Apple-style Liquid Glass surfaces on the website (dark mode stays `#10201F`).
