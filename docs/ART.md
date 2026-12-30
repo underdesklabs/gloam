@@ -39,11 +39,11 @@ SF Pro Text/Display for everything (`-apple-system, "SF Pro Text", system-ui`), 
 - Small sizes (16, 32, 64 px) use a variant: body 904 px, no shadow, glyph 12 % larger, so the crescent keeps a 2 px stroke at 16 px. Regenerate through the same geometry; do not hand-tweak PNGs.
 - Menu bar glyphs (template, monochrome, drawn separately from the app icon): sun = disc + 8 short rays; moon = the same crescent. Stroke 1.5 pt at 18 pt, round caps.
 
-## Website page (static Astro, built later)
-- One calm page, centred column max 960 px, generous whitespace; follows `prefers-color-scheme` with the tokens above.
-- Hero: icon at 160 px with its shadow, headline in SF Pro 600, one-line promise, a single sun-coloured "Download" button, "Free and open source" with a GitHub link.
-- Below: three modes (Off / On / Schedule) as three plain cards with the sun/moon glyphs; a real screenshot of the menu bar popover in light and dark; a short "how it works" and a safety note about heat.
-- No stock imagery, no gradients beyond the icon, no animation except a 200 ms hover fade. It must look different from underdesklabs.com (no ink-black hero, no Inter).
+## Website page (`gloam.underdesklabs.com`, Astro)
+- One calm page using the Dusk dial tokens with Apple-style Liquid Glass surfaces (pure CSS ambient aura, floating glass nav, translucent cards with specular rims; no JS/WebGL/web fonts). Follows `prefers-color-scheme`: cool mist `#F3F6F5` in light mode, deep pine `#10201F` in dark mode.
+- Hero: floating icon with soft shadow, version badge, SF Pro headline, promise line, direct DMG download button (sun-coloured), `View source` glass button, optional `Buy me a coffee` slot (`GLOAM_COFFEE_URL` in `website/src/products/gloam/config.ts`).
+- Below: unified glass showcase stage (menu bar moon/sun pills + real rendered popover in light/dark), bento highlights, three mode cards, split how-it-works & safety panel, unified requirements strip, FAQ accordion, and bottom support/source strip.
+- No stock imagery, no external fonts, no trackers. It stays distinct from `underdesklabs.com` (pine + sun coral instead of ink + terracotta).
 
 ## Changelog
 - 2026-11-29: first direction (pine, cream moon, coral sun). Rejected: amber on dark blue (competitor), dark ink minimal (studio brand).

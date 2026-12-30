@@ -46,18 +46,24 @@ Apple silicon) and clears it again when it should.
 
 ## Safety
 
-Gloam turns normal sleep back on by itself, and tells you with a notification, when:
+Gloam restores normal sleep by itself, and tells you with a notification, when:
 
-- the timer or the schedule window ends;
-- the Mac is on battery and the charge falls to the floor you chose (10 / 20 / 30 / 40 %, default 20 %, or Never).
-  This one is a pause: On or Schedule stays selected, and it turns back on by itself when the
-  charger is connected (for what is left of the timer or the window);
+- the timer or the schedule window ends (switches back to Off / waits for the next window);
+- the Mac is on battery and the charge falls to the floor you chose (10 / 20 / 30 / 40 %, default 20 %, or Never);
 - macOS reports serious or critical thermal pressure (on by default);
+- optional **Auto-pause** triggers (off by default in **Settings…**): stay awake only while a charger
+  and/or an external display is connected (match any). Pauses after a 1-minute grace period (10 s
+  when the lid is closed), and can be overridden for the current session with **Resume anyway** (or
+  by turning **On** manually while away);
 - the app quits or the Mac shuts down.
+
+Low battery, heat and away stops are pauses: **On** or **Schedule** stays selected and resumes
+automatically once safe and awake (charger connected, cooled back to nominal thermal state, or
+desk signal returned) for what is left of the timer or window.
 
 On launch it clears a flag left behind by a crash, and after every switch-off it reads the flag
 back to make sure sleep really returned (it retries once and tells you the manual command if not).
-Checks run every 15 seconds; thermal changes are handled immediately.
+Checks run every 15 seconds; thermal and display changes are handled immediately.
 
 Still: do not leave a Mac running in a closed bag for hours. It can get warm and drain the battery.
 Provided as is, under the MIT license.
