@@ -105,7 +105,8 @@ struct AwakeControllerOnModeTests {
         controller.tick()
         #expect(!controller.isOn)
         #expect(controller.mode == .on)
-        #expect(controller.waitingForCharger)
+        #expect(controller.pauseReason == .lowBattery(percent: 20))
+        #expect(controller.isPaused)
         #expect(!h.power.flag)
         #expect(controller.note == "Paused on \(TimeFormat.dateTime(h.clock.now)): on battery power, down to 20%. Back on when the charger is connected.")
     }
@@ -128,7 +129,8 @@ struct AwakeControllerOnModeTests {
         #expect(controller.isOn)
         #expect(h.power.flag)
         #expect(controller.mode == .on)
-        #expect(!controller.waitingForCharger)
+        #expect(controller.pauseReason == nil)
+        #expect(!controller.isPaused)
         #expect(controller.endsAt == end)
         #expect(controller.note?.hasSuffix("charger connected") == true)
     }
@@ -157,7 +159,7 @@ struct AwakeControllerOnModeTests {
         #expect(!controller.isOn)
         #expect(!h.power.flag)
         #expect(controller.mode == .off)
-        #expect(!controller.waitingForCharger)
+        #expect(controller.pauseReason == nil)
         #expect(controller.note?.hasSuffix("time ran out while paused") == true)
     }
 
@@ -167,20 +169,39 @@ struct AwakeControllerOnModeTests {
         h.onBattery(20)
         controller.tick()
         controller.setMode(.off)
-        #expect(!controller.waitingForCharger)
+        #expect(controller.pauseReason == nil)
         h.power.batteryReading = Battery(percent: 20, onBattery: false)
         controller.tick()
         #expect(!controller.isOn)
         #expect(!h.power.flag)
     }
 
-    @Test func heatDoesNotResume() {
+    @Test func heatPausesAndResumesWhenNominal() {
         let controller = h.startedController()
         controller.setMode(.on)
+        let end = h.clock.now.addingTimeInterval(3600)
         h.thermal = .critical
         controller.tick()
-        #expect(controller.mode == .off)
-        #expect(!controller.waitingForCharger)
+        #expect(!controller.isOn)
+        #expect(controller.mode == .on)
+        #expect(controller.pauseReason == .hot)
+        #expect(controller.isPaused)
+        #expect(!h.power.flag)
+
+        // Stay paused at .fair to avoid oscillating around the limit.
+        h.thermal = .fair
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(controller.pauseReason == .hot)
+
+        // Resume once back to .nominal.
+        h.thermal = .nominal
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(h.power.flag)
+        #expect(controller.pauseReason == nil)
+        #expect(controller.endsAt == end)
+        #expect(controller.note?.hasSuffix("Mac cooled down") == true)
     }
 
     @Test func batteryFloorNeverKeepsItOn() {
@@ -194,13 +215,14 @@ struct AwakeControllerOnModeTests {
         #expect(controller.note == nil)
     }
 
-    @Test func heatTurnsOff() {
+    @Test func heatPausesWithNote() {
         let controller = h.startedController()
         controller.setMode(.on)
         h.thermal = .serious
         controller.tick()
         #expect(!controller.isOn)
-        #expect(controller.note?.hasSuffix("Mac too hot") == true)
+        #expect(controller.pauseReason == .hot)
+        #expect(controller.note?.contains("Mac too hot") == true)
     }
 
     @Test func heatIsIgnoredWhenTheToggleIsOff() {
@@ -322,7 +344,7 @@ struct AwakeControllerScheduleTests {
         h.onBattery(10)
         controller.tick()
         #expect(!controller.isOn)
-        #expect(controller.waitingForCharger)
+        #expect(controller.pauseReason == .lowBattery(percent: 10))
 
         h.power.batteryReading = Battery(percent: 11, onBattery: false)
         h.clock.advance(minutes: 30)
@@ -339,28 +361,33 @@ struct AwakeControllerScheduleTests {
         controller.tick()
         h.clock.now = h.calendar.date(2026, 6, 10, 19)
         controller.tick()
-        #expect(!controller.waitingForCharger)
+        #expect(controller.pauseReason == nil)
         h.power.batteryReading = Battery(percent: 11, onBattery: false)
         controller.tick()
         #expect(!controller.isOn)
     }
 
-    @Test func heatTurnOffInsideAWindowIsNotUndone() {
+    @Test func heatPauseInsideAWindowResumesWhenNominal() {
         let controller = h.startedController()
         controller.setMode(.schedule)
         h.thermal = .critical
         controller.tick()
         #expect(!controller.isOn)
+        #expect(controller.mode == .schedule)
+        #expect(controller.pauseReason == .hot)
 
-        h.thermal = .nominal
-        h.clock.advance(minutes: 30)
+        // Still warm (.fair): stays paused.
+        h.thermal = .fair
+        h.clock.advance(minutes: 10)
         controller.tick()
         #expect(!controller.isOn)
 
-        // The next window applies again.
-        h.clock.now = h.calendar.date(2026, 6, 11, 8)
+        // Cooled down (.nominal): resumes for the rest of the window.
+        h.thermal = .nominal
+        h.clock.advance(minutes: 20)
         controller.tick()
         #expect(controller.isOn)
+        #expect(controller.endsAt == h.calendar.date(2026, 6, 10, 18))
     }
 
     @Test func editingTheScheduleAppliesTheNewWindowRightAway() {
@@ -419,11 +446,15 @@ struct AwakeControllerLifecycleTests {
         let first = h.startedController()
         first.batteryFloor = 40
         first.stopOnThermal = false
+        first.requireCharger = true
+        first.requireExternalDisplay = true
         first.choose(duration: 7200)
 
         let second = h.makeController()
         #expect(second.batteryFloor == 40)
         #expect(second.stopOnThermal == false)
+        #expect(second.requireCharger == true)
+        #expect(second.requireExternalDisplay == true)
         #expect(second.selectedDuration == 7200)
     }
 
@@ -578,5 +609,191 @@ struct AwakeControllerNotificationTests {
         h.power.clearFailures = 2
         controller.setMode(.off)
         #expect(h.notifier.sent.count == 2)
+    }
+}
+
+@MainActor
+struct AwakeControllerAutoPauseTests {
+    let h = Harness()
+
+    @Test func unpluggedPausesAfterGracePeriodAndResumesOnCharger() {
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.setMode(.on)
+        let end = h.clock.now.addingTimeInterval(3600)
+
+        h.onBattery(80)
+        controller.tick()
+        #expect(controller.isOn)  // grace period just started
+
+        h.clock.advance(seconds: Config.awayGracePeriod - 1)
+        controller.tick()
+        #expect(controller.isOn)
+
+        h.clock.advance(seconds: 1)
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(controller.mode == .on)
+        #expect(controller.pauseReason == .away)
+        #expect(controller.isPaused)
+        #expect(!h.power.flag)
+        #expect(h.notifier.sent.last?.title == "\(Config.appName) paused")
+
+        // Still on battery: stays paused.
+        h.clock.advance(minutes: 10)
+        controller.tick()
+        #expect(!controller.isOn)
+
+        // Plugged back in: resumes with the original end time.
+        h.power.batteryReading = Battery(percent: 78, onBattery: false)
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(h.power.flag)
+        #expect(controller.pauseReason == nil)
+        #expect(controller.endsAt == end)
+        #expect(controller.note?.hasSuffix("charger connected") == true)
+        #expect(h.notifier.sent.last?.title == "\(Config.appName) back on")
+    }
+
+    @Test func briefUnplugDoesNotPause() {
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.setMode(.on)
+
+        h.onBattery(80)
+        controller.tick()
+        h.clock.advance(seconds: Config.awayGracePeriod - 5)
+        controller.tick()
+        #expect(controller.isOn)
+
+        // Reconnected before grace period finishes.
+        h.power.batteryReading = Battery(percent: 80, onBattery: false)
+        controller.tick()
+
+        // A later unplug starts a fresh grace period.
+        h.onBattery(80)
+        controller.tick()
+        h.clock.advance(seconds: 15)
+        controller.tick()
+        #expect(controller.isOn)
+    }
+
+    @Test func closingLidShortensGracePeriod() {
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.setMode(.on)
+
+        h.onBattery(80)
+        h.power.lidClosed = true
+        controller.tick()
+        h.clock.advance(seconds: Config.awayClosedLidGracePeriod)
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(controller.pauseReason == .away)
+    }
+
+    @Test func chargerOrExternalDisplayMatchesAny() {
+        h.power.externalDisplay = true
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.requireExternalDisplay = true
+        controller.setMode(.on)
+
+        // Unplugged, but still docked to an external display: stays awake.
+        h.onBattery(80)
+        controller.tick()
+        h.clock.advance(minutes: 5)
+        controller.tick()
+        #expect(controller.isOn)
+
+        // Disconnect external display too: now away.
+        h.power.externalDisplay = false
+        controller.tick()
+        h.clock.advance(seconds: Config.awayGracePeriod)
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(controller.pauseReason == .away)
+
+        // Reconnect external display while still on battery: resumes.
+        h.power.externalDisplay = true
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(controller.note?.hasSuffix("external display connected") == true)
+    }
+
+    @Test func resumeAnywayOverridesAwayForCurrentSessionOnly() {
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.setMode(.on)
+
+        h.onBattery(80)
+        controller.tick()
+        h.clock.advance(seconds: Config.awayGracePeriod)
+        controller.tick()
+        #expect(controller.pauseReason == .away)
+
+        controller.resumeAnyway()
+        #expect(controller.isOn)
+        #expect(controller.pauseReason == nil)
+        #expect(h.power.flag)
+
+        // Stays awake even past the grace period.
+        h.clock.advance(minutes: 10)
+        controller.tick()
+        #expect(controller.isOn)
+
+        // Still protected by safety limits (low battery pauses it).
+        h.onBattery(20)
+        controller.tick()
+        #expect(!controller.isOn)
+        #expect(controller.pauseReason == .lowBattery(percent: 20))
+    }
+
+    @Test func manualOnWhileAwayOverridesAutoPause() {
+        h.onBattery(80)
+        let controller = h.startedController()
+        controller.requireCharger = true
+
+        controller.setMode(.on)
+        #expect(controller.isOn)
+        h.clock.advance(minutes: 5)
+        controller.tick()
+        #expect(controller.isOn)
+    }
+
+    @Test func scheduleWindowStartingWhileAwayStaysPausedUntilReturn() {
+        h.onBattery(80)
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.setMode(.schedule)
+
+        #expect(!controller.isOn)
+        #expect(!h.power.flag)
+        #expect(controller.mode == .schedule)
+        #expect(controller.pauseReason == .away)
+        #expect(h.notifier.sent.isEmpty)  // silent at window start
+
+        // Arrive at desk and plug in: automatically turns on for the rest of the window.
+        h.power.batteryReading = Battery(percent: 75, onBattery: false)
+        controller.tick()
+        #expect(controller.isOn)
+        #expect(h.power.flag)
+        #expect(controller.endsAt == h.calendar.date(2026, 6, 10, 18))
+    }
+
+    @Test func turningOffAutoPauseResumesImmediately() {
+        let controller = h.startedController()
+        controller.requireCharger = true
+        controller.setMode(.on)
+
+        h.onBattery(80)
+        controller.tick()
+        h.clock.advance(seconds: Config.awayGracePeriod)
+        controller.tick()
+        #expect(controller.pauseReason == .away)
+
+        controller.requireCharger = false
+        #expect(controller.isOn)
+        #expect(controller.pauseReason == nil)
     }
 }

@@ -10,6 +10,6 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # One module: GloamCore + the popover view (its "import GloamCore" line dropped) + the renderer.
 sed '/^import GloamCore$/d' Sources/Gloam/PopoverView.swift > "$TMP/PopoverView.swift"
 swiftc -O -o "$TMP/render" Sources/GloamCore/*.swift "$TMP/PopoverView.swift" \
-  tools/render-popover/main.swift -framework IOKit -framework AppKit -framework SwiftUI 2>&1 | grep -v warning || true
+  tools/render-popover/main.swift -framework IOKit -framework CoreGraphics -framework AppKit -framework SwiftUI 2>&1 | grep -v warning || true
 mkdir -p "$OUT"
 "$TMP/render" "$OUT" "$SCALE"

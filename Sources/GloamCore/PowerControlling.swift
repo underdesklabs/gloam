@@ -8,6 +8,10 @@ public protocol PowerControlling {
     @discardableResult
     func setSleepDisabled(_ disabled: Bool) -> Bool
     func battery() -> Battery
+    /// True when the built-in lid is closed (always false on desktop Macs).
+    func isLidClosed() -> Bool
+    /// True when at least one non-built-in display is connected and online.
+    func hasExternalDisplay() -> Bool
     /// True when the flag can be changed without asking for a password.
     func isRuleInstalled() -> Bool
     /// Asks for the password once and installs the rule that allows changing the flag.

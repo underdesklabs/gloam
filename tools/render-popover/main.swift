@@ -9,6 +9,8 @@ final class SamplePower: PowerControlling {
     func isSleepDisabled() -> Bool { flag }
     func setSleepDisabled(_ disabled: Bool) -> Bool { flag = disabled; return true }
     func battery() -> Battery { reading }
+    func isLidClosed() -> Bool { false }
+    func hasExternalDisplay() -> Bool { false }
     func isRuleInstalled() -> Bool { true }
     func installSudoersRule() -> SudoersSetupResult { .installed }
 }

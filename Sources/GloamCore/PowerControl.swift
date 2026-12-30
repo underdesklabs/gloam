@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import IOKit
 import IOKit.ps
 
 /// The real power layer: `pmset disablesleep` and the battery state.
@@ -83,6 +85,33 @@ public struct PowerControl: PowerControlling {
             }
         }
         return Battery(percent: percent, onBattery: onBattery)
+    }
+
+    /// Reads `AppleClamshellState` from `IOPMrootDomain`. Returns false if unavailable (desktop Macs).
+    public func isLidClosed() -> Bool {
+        let rootDomain = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard rootDomain != IO_OBJECT_NULL else { return false }
+        defer { IOObjectRelease(rootDomain) }
+        guard let value = IORegistryEntryCreateCFProperty(
+            rootDomain,
+            "AppleClamshellState" as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue() else {
+            return false
+        }
+        return (value as? Bool) ?? false
+    }
+
+    /// True when at least one online display is not built in.
+    public func hasExternalDisplay() -> Bool {
+        let maxDisplays: UInt32 = 16
+        var displays = [CGDirectDisplayID](repeating: 0, count: Int(maxDisplays))
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(maxDisplays, &displays, &count) == .success else {
+            return false
+        }
+        return displays.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) == 0 }
     }
 
     private static func escape(_ text: String) -> String {

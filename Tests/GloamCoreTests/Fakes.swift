@@ -6,6 +6,8 @@ final class FakePower: PowerControlling {
     var flag = false
     var ruleInstalled = true
     var batteryReading = Battery(percent: 80, onBattery: false)
+    var lidClosed = false
+    var externalDisplay = false
     var setupResult: SudoersSetupResult = .installed
     /// The next this many attempts to clear the flag are refused and leave it set.
     var clearFailures = 0
@@ -26,6 +28,8 @@ final class FakePower: PowerControlling {
     }
 
     func battery() -> Battery { batteryReading }
+    func isLidClosed() -> Bool { lidClosed }
+    func hasExternalDisplay() -> Bool { externalDisplay }
 
     func isRuleInstalled() -> Bool { ruleInstalled }
 
@@ -54,6 +58,7 @@ final class TestClock {
     var now: Date
     init(_ now: Date) { self.now = now }
     func advance(minutes: Double) { now = now.addingTimeInterval(minutes * 60) }
+    func advance(seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
 }
 
 /// A UserDefaults suite of its own per test, so tests never share or leak settings.

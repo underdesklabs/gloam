@@ -27,6 +27,14 @@ public enum Config {
     public static let defaultBatteryFloor = 20
     public static let defaultStopOnThermal = true
 
+    /// Auto-pause ("away") defaults: opt-in so existing behavior stays unchanged.
+    public static let defaultRequireCharger = false
+    public static let defaultRequireExternalDisplay = false
+    /// How long to wait before pausing when away (avoids flapping on brief unplugs).
+    public static let awayGracePeriod: TimeInterval = 60
+    /// Shorter grace period when the lid is already closed (very likely going into a bag).
+    public static let awayClosedLidGracePeriod: TimeInterval = 10
+
     /// Calendar weekday numbers: 1 = Sunday … 7 = Saturday.
     public static let defaultScheduleWeekdays: Set<Int> = [2, 3, 4, 5, 6]
     public static let defaultScheduleStartMinute = 8 * 60

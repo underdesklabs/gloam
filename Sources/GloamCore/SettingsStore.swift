@@ -6,6 +6,8 @@ public final class SettingsStore {
         static let duration = "duration"
         static let floor = "batteryFloor"
         static let thermal = "stopOnThermal"
+        static let requireCharger = "requireCharger"
+        static let requireExternalDisplay = "requireExternalDisplay"
         static let schedule = "schedule"
         static let mode = "mode"
     }
@@ -36,6 +38,16 @@ public final class SettingsStore {
     public var stopOnThermal: Bool {
         get { defaults.object(forKey: Keys.thermal) as? Bool ?? Config.defaultStopOnThermal }
         set { defaults.set(newValue, forKey: Keys.thermal) }
+    }
+
+    public var requireCharger: Bool {
+        get { defaults.object(forKey: Keys.requireCharger) as? Bool ?? Config.defaultRequireCharger }
+        set { defaults.set(newValue, forKey: Keys.requireCharger) }
+    }
+
+    public var requireExternalDisplay: Bool {
+        get { defaults.object(forKey: Keys.requireExternalDisplay) as? Bool ?? Config.defaultRequireExternalDisplay }
+        set { defaults.set(newValue, forKey: Keys.requireExternalDisplay) }
     }
 
     public var schedule: ScheduleRule {

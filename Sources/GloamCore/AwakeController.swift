@@ -3,16 +3,30 @@ import Foundation
 
 /// The state machine behind the menu bar item: the mode, the on/off state and when it
 /// ends. The views only read it and call its methods; the app delegate forwards the
-/// periodic tick and the system events (wake, power off, thermal change).
+/// periodic tick and the system events (wake, display change, power off, thermal change).
 ///
 /// One mode at a time:
 /// - Off: normal sleep.
 /// - On: awake for the chosen duration (or until switched off), then back to Off.
 /// - Schedule: awake while the schedule window runs, normal sleep outside it.
+///
+/// Automatic stops (low battery, heat, away) pause instead of switching the mode off:
+/// normal sleep is restored, and the previous mode resumes automatically once safe.
 @MainActor
 public final class AwakeController: ObservableObject {
     public enum Mode: String {
         case off, on, schedule
+    }
+
+    public enum PauseReason: Equatable, Sendable {
+        case lowBattery(percent: Int)
+        case hot
+        case away
+
+        var isLowBattery: Bool {
+            if case .lowBattery = self { return true }
+            return false
+        }
     }
 
     static let restoreFailedNote = "Normal sleep could not be restored. Run: sudo pmset -a disablesleep 0"
@@ -25,26 +39,52 @@ public final class AwakeController: ObservableObject {
     @Published public private(set) var endsAt: Date?
     @Published public private(set) var sudoReady = true
     @Published public private(set) var note: String?
-    /// Set after a battery stop in On or Schedule: the mode stays, and it turns back on
-    /// as soon as the charger is connected (if the timer or window has not ended).
-    @Published public private(set) var waitingForCharger = false
+    /// Set after an automatic pause (low battery, heat, or away): the mode stays selected
+    /// and resumes automatically once the blocker clears and the Mac is awake.
+    @Published public private(set) var pauseReason: PauseReason?
     @Published public private(set) var battery: Battery
     @Published public private(set) var thermal: ProcessInfo.ThermalState
+    @Published public private(set) var hasExternalDisplay: Bool
+    @Published public private(set) var lidClosed: Bool
+
+    /// Convenience alias: true whenever an automatic pause is active.
+    public var isPaused: Bool { pauseReason != nil && !isOn }
 
     @Published public private(set) var selectedDuration: TimeInterval? {
         didSet { settings.duration = selectedDuration }
     }
     @Published public var batteryFloor: Int {
-        didSet { settings.batteryFloor = batteryFloor }
+        didSet {
+            settings.batteryFloor = batteryFloor
+            tick()
+        }
     }
     @Published public var stopOnThermal: Bool {
-        didSet { settings.stopOnThermal = stopOnThermal }
+        didSet {
+            settings.stopOnThermal = stopOnThermal
+            tick()
+        }
+    }
+    @Published public var requireCharger: Bool {
+        didSet {
+            settings.requireCharger = requireCharger
+            awaySince = nil
+            tick()
+        }
+    }
+    @Published public var requireExternalDisplay: Bool {
+        didSet {
+            settings.requireExternalDisplay = requireExternalDisplay
+            awaySince = nil
+            tick()
+        }
     }
     @Published public var schedule: ScheduleRule {
         didSet {
             settings.schedule = schedule
             // A changed window is a new window: let it apply right away.
             handledWindowStart = nil
+            awayOverride = false
             tick()
         }
     }
@@ -58,11 +98,14 @@ public final class AwakeController: ObservableObject {
     private let thermalState: () -> ProcessInfo.ThermalState
     /// Set while the flag is on although the app is off, so the note can be cleared once it is gone.
     private var restoreFailed = false
-    /// Start of the window already acted on. A window turns the Mac on once, so a safety
-    /// turn-off (battery, heat) inside it is not undone until the next window.
+    /// Start of the window already acted on.
     private var handledWindowStart: Date?
-    /// End of the On period that a battery stop paused (nil = until switched off).
+    /// End of the On or Schedule period that a pause suspended (nil = until switched off).
     private var pausedEnd: Date?
+    /// When the away condition first became true while awake; used for the grace period.
+    private var awaySince: Date?
+    /// Ignores auto-pause for the current session (set by "Resume anyway" or manual On while away).
+    private var awayOverride = false
 
     public init(
         power: PowerControlling,
@@ -82,9 +125,13 @@ public final class AwakeController: ObservableObject {
         self.thermalState = thermalState
         battery = power.battery()
         thermal = thermalState()
+        hasExternalDisplay = power.hasExternalDisplay()
+        lidClosed = power.isLidClosed()
         selectedDuration = settings.duration
         batteryFloor = settings.batteryFloor
         stopOnThermal = settings.stopOnThermal
+        requireCharger = settings.requireCharger
+        requireExternalDisplay = settings.requireExternalDisplay
         schedule = settings.schedule
     }
 
@@ -104,6 +151,7 @@ public final class AwakeController: ObservableObject {
     /// Restores normal sleep before the app quits.
     public func stop() {
         clearPause()
+        awayOverride = false
         turnOff()
     }
 
@@ -117,12 +165,17 @@ public final class AwakeController: ObservableObject {
         guard newMode != mode else { return }
         note = nil
         clearPause()
+        awayOverride = false
         switch newMode {
         case .off:
             turnOff()
             mode = .off
         case .on:
+            refreshReadings()
+            // Clicking On explicitly while away overrides auto-pause for this session.
+            let wasAway = isCurrentlyAway
             if turnOn(until: selectedDuration.map { now().addingTimeInterval($0) }) {
+                awayOverride = wasAway
                 mode = .on
             } else {
                 // Refused (battery, heat, no permission): stay where we were.
@@ -144,8 +197,29 @@ public final class AwakeController: ObservableObject {
         }
     }
 
+    /// Ignores auto-pause for the current session and turns back on right away.
+    public func resumeAnyway() {
+        guard pauseReason == .away, !isOn else { return }
+        guard let end = resumeEnd() else { return }
+        if turnOn(until: end) {
+            clearPause()
+            awayOverride = true
+            note = "Kept awake for this session (auto-pause ignored)."
+        }
+    }
+
     public var nextWindowStart: Date? {
         schedule.nextStart(after: now(), calendar: calendar)
+    }
+
+    /// Human-readable description of what brings the Mac back from an away pause.
+    public var awayHint: String {
+        switch (requireCharger, requireExternalDisplay) {
+        case (true, true): return "charger or external display is connected"
+        case (true, false): return "charger is connected"
+        case (false, true): return "external display is connected"
+        case (false, false): return "auto-pause is turned off"
+        }
     }
 
     // MARK: - Switching
@@ -177,6 +251,7 @@ public final class AwakeController: ObservableObject {
         let restored = isOn || power.isSleepDisabled() ? restoreSleep() : true
         isOn = false
         endsAt = nil
+        awaySince = nil
         return restored
     }
 
@@ -204,6 +279,7 @@ public final class AwakeController: ObservableObject {
 
     /// Ends an awake period by itself: On goes back to Off, Schedule waits for the next window.
     private func autoOff(_ reason: String) {
+        awayOverride = false
         if turnOff() {
             // Dated: the note stays until the next mode change, which can be days later.
             note = "Turned itself off on \(TimeFormat.dateTime(now())): \(reason)"
@@ -214,60 +290,103 @@ public final class AwakeController: ObservableObject {
         }
     }
 
-    /// Battery stop: sleep as usual to save the charge, but keep the mode and come back on
-    /// the charger (`resumeOnCharger`).
-    private func pauseForBattery(percent: Int) {
+    /// Automatic stop: sleep as usual, keep the mode, and come back when safe (`tryResume`).
+    private func pause(for reason: PauseReason) {
         let end = endsAt
         guard turnOff() else {
             // Sleep could not be restored (already reported): no pause to come back from.
             if mode == .on { mode = .off }
             return
         }
-        let reason = "on battery power, down to \(percent)%"
-        waitingForCharger = true
+        pauseReason = reason
         pausedEnd = end
-        note = "Paused on \(TimeFormat.dateTime(now())): \(reason). Back on when the charger is connected."
-        notifier.notify(
-            title: "\(Config.appName) paused",
-            body: "The Mac sleeps as usual until the charger is connected: \(reason).")
+        let stamp = TimeFormat.dateTime(now())
+        switch reason {
+        case .lowBattery(let percent):
+            let detail = "on battery power, down to \(percent)%"
+            note = "Paused on \(stamp): \(detail). Back on when the charger is connected."
+            notifier.notify(
+                title: "\(Config.appName) paused",
+                body: "The Mac sleeps as usual until the charger is connected: \(detail).")
+        case .hot:
+            note = "Paused on \(stamp): Mac too hot. Back on when it cools down."
+            notifier.notify(
+                title: "\(Config.appName) paused",
+                body: "The Mac sleeps as usual until it cools down: Mac too hot.")
+        case .away:
+            note = "Paused on \(stamp): away. Back on when \(awayHint)."
+            notifier.notify(
+                title: "\(Config.appName) paused",
+                body: "The Mac sleeps as usual while away. Back on when \(awayHint).")
+        }
     }
 
     private func clearPause() {
-        waitingForCharger = false
+        pauseReason = nil
         pausedEnd = nil
+        awaySince = nil
     }
 
-    /// After a battery stop: turns back on once the Mac runs on the charger again, for what is
-    /// left of the timer or the schedule window.
-    private func resumeOnCharger() {
-        guard waitingForCharger, !isOn, !battery.onBattery else { return }
-        let end: Date?
+    /// Returns the end date to resume with, or nil if the timer or window ended while paused.
+    private func resumeEnd() -> Date?? {
         switch mode {
         case .on:
             if let pausedEnd, now() >= pausedEnd {
                 clearPause()
+                awayOverride = false
                 mode = .off
                 note = "Turned itself off on \(TimeFormat.dateTime(now())): time ran out while paused"
-                return
+                return nil
             }
-            end = pausedEnd
+            return .some(pausedEnd)
         case .schedule:
             guard let window = schedule.window(containing: now(), calendar: calendar) else {
                 // The window ended while paused: the next one starts as usual.
                 clearPause()
+                awayOverride = false
                 note = nil
-                return
+                return nil
             }
             handledWindowStart = window.start
-            end = window.end
+            return .some(window.end)
         case .off:
             clearPause()
-            return
+            return nil
         }
+    }
+
+    /// After an automatic pause: turns back on once every active blocker has cleared,
+    /// for what is left of the timer or the schedule window.
+    private func tryResume() {
+        guard let reason = pauseReason, !isOn else { return }
+        let batteryOK = reason.isLowBattery
+            ? (!battery.onBattery || batteryFloor == Config.batteryFloorNever)
+            : (safetyStop.map { if case .lowBattery = $0 { return false }; return true } ?? true)
+        let thermalOK = reason == .hot
+            ? (!stopOnThermal || SafetyPolicy.isCoolEnoughToResume(thermal))
+            : (safetyStop != .hot)
+        let awayOK = awayOverride || !isCurrentlyAway
+        guard batteryOK && thermalOK && awayOK else { return }
+
+        guard let end = resumeEnd() else { return }
+        let resumedBecause = resumeDescription(for: reason)
         if turnOn(until: end) {
             clearPause()
-            note = "Back on since \(TimeFormat.dateTime(now())): charger connected"
-            notifier.notify(title: "\(Config.appName) back on", body: "The charger is connected, so the Mac stays awake again.")
+            note = "Back on since \(TimeFormat.dateTime(now())): \(resumedBecause)"
+            notifier.notify(title: "\(Config.appName) back on", body: "The Mac stays awake again: \(resumedBecause).")
+        }
+    }
+
+    private func resumeDescription(for reason: PauseReason) -> String {
+        switch reason {
+        case .lowBattery:
+            return !battery.onBattery ? "charger connected" : "battery limit turned off"
+        case .hot:
+            return stopOnThermal ? "Mac cooled down" : "heat pause turned off"
+        case .away:
+            if requireCharger && !battery.onBattery { return "charger connected" }
+            if requireExternalDisplay && hasExternalDisplay { return "external display connected" }
+            return "auto-pause turned off"
         }
     }
 
@@ -299,6 +418,8 @@ public final class AwakeController: ObservableObject {
             // Follow the real flag, in case it was cleared from a terminal.
             isOn = false
             endsAt = nil
+            awaySince = nil
+            awayOverride = false
             if mode == .on {
                 mode = .off
             }
@@ -307,7 +428,7 @@ public final class AwakeController: ObservableObject {
             restoreSleep()
         }
 
-        resumeOnCharger()
+        tryResume()
 
         // Before the schedule check, which would end a finished window without a word.
         if isOn, let endsAt, now() >= endsAt {
@@ -321,11 +442,24 @@ public final class AwakeController: ObservableObject {
 
         switch safetyStop {
         case .lowBattery(let percent):
-            pauseForBattery(percent: percent)
+            pause(for: .lowBattery(percent: percent))
         case .hot:
-            autoOff("Mac too hot")
+            pause(for: .hot)
         case nil:
-            break
+            checkAway()
+        }
+    }
+
+    private func checkAway() {
+        guard isCurrentlyAway, !awayOverride else {
+            awaySince = nil
+            return
+        }
+        let start = awaySince ?? now()
+        awaySince = start
+        let grace = SafetyPolicy.awayGracePeriod(lidClosed: lidClosed)
+        if now().timeIntervalSince(start) >= grace {
+            pause(for: .away)
         }
     }
 
@@ -334,14 +468,51 @@ public final class AwakeController: ObservableObject {
             if isOn { turnOff() }
             // A pause ends with its window: outside it the Mac sleeps as usual anyway.
             clearPause()
+            awayOverride = false
             return
         }
         guard window.start != handledWindowStart else { return }
         handledWindowStart = window.start
+        awayOverride = false
+        awaySince = nil
+
+        // If the window starts while a safety/away condition blocks it, stay paused and
+        // resume automatically once it clears inside this window (no notification spam).
+        let stamp = TimeFormat.dateTime(now())
+        if let stop = safetyStop {
+            pausedEnd = window.end
+            switch stop {
+            case .lowBattery(let percent):
+                pauseReason = .lowBattery(percent: percent)
+                note = "Paused on \(stamp): on battery power, down to \(percent)%. Back on when the charger is connected."
+            case .hot:
+                pauseReason = .hot
+                note = "Paused on \(stamp): Mac too hot. Back on when it cools down."
+            }
+            return
+        }
+        if isCurrentlyAway {
+            pausedEnd = window.end
+            pauseReason = .away
+            note = "Paused on \(stamp): away. Back on when \(awayHint)."
+            return
+        }
         if turnOn(until: window.end) {
             clearPause()
             note = nil
         }
+    }
+
+    private var isCurrentlyAway: Bool {
+        SafetyPolicy.isAway(
+            signals: DeskSignals(
+                onBattery: battery.onBattery,
+                hasExternalDisplay: hasExternalDisplay,
+                lidClosed: lidClosed
+            ),
+            requireCharger: requireCharger,
+            requireExternalDisplay: requireExternalDisplay
+        )
     }
 
     private var safetyStop: StopReason? {
@@ -353,5 +524,7 @@ public final class AwakeController: ObservableObject {
     private func refreshReadings() {
         battery = power.battery()
         thermal = thermalState()
+        hasExternalDisplay = power.hasExternalDisplay()
+        lidClosed = power.isLidClosed()
     }
 }

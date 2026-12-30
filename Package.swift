@@ -9,7 +9,7 @@ let package = Package(
         // policy, the settings and the real power layer.
         .target(
             name: "GloamCore",
-            linkerSettings: [.linkedFramework("IOKit")]
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("CoreGraphics")]
         ),
         // The menu bar app: AppKit and SwiftUI only.
         .executableTarget(

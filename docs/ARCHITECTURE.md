@@ -1,6 +1,6 @@
 # Gloam — architecture
 
-Verified: 2026-11-29
+Verified: 2026-12-30
 
 Gloam is a menu bar app. All logic that can be tested without a screen or root lives in the
 `GloamCore` library; the `Gloam` executable is the AppKit/SwiftUI shell.
@@ -8,16 +8,16 @@ Gloam is a menu bar app. All logic that can be tested without a screen or root l
 ```
 Package.swift
 Sources/GloamCore/   no AppKit views; everything below is covered by tests
-  AwakeController    state machine: mode, on/off, end time, safety checks, schedule
-  SafetyPolicy       pure: battery + thermal + settings -> optional StopReason
+  AwakeController    state machine: mode, on/off, end time, unified pause/resume, schedule
+  SafetyPolicy       pure: battery + thermal + desk/lid signals -> stop or away decisions
   ScheduleRule       one weekly window; pure date math on an injected Calendar
   SettingsStore      UserDefaults wrapper (tests pass their own suite)
   Config             every changeable value in one place
   TimeFormat         user-facing time strings
-  PowerControlling   protocol over pmset/sudo/battery; PowerControl is the real one
+  PowerControlling   protocol over pmset/sudo/battery/lid/display; PowerControl is the real one
   Notifying          protocol over user notifications; SystemNotifier is the real one
   AppPresenting      protocol for "bring the app forward / show the setup error"
-Sources/Gloam/       AppDelegate (status item, popover, 15 s timer, wake/power/thermal
+Sources/Gloam/       AppDelegate (status item, popover, 15 s timer, wake/display/power/thermal
                      observers), AppKitPresenter, LoginItem, PopoverView, SettingsView
 Tests/GloamCoreTests/  swift-testing; Fakes.swift holds the fake power layer and notifier
 Resources/           Info.plist, app icon (icon built by scripts/icon/make-icon.sh)
@@ -44,12 +44,17 @@ One mode at a time: `off`, `on`, `schedule`. Only `schedule` is restored after a
 - `schedule`: `ScheduleRule.window(containing:)` decides. A window turns the Mac on once
   (`handledWindowStart`), so a safety turn-off inside it is not undone until the next window. The
   end check runs before the window check so a finished window is reported.
-- Safety (`SafetyPolicy`): battery at or below the floor while on battery (floor 0 = "Never", no
-  battery check), and serious/critical thermal state when enabled. A battery stop is a pause:
-  the mode stays, `waitingForCharger` is set, and the next tick on AC turns it back on for what is
-  left of the timer (`pausedEnd`) or the current window; a timer or window that ended meanwhile
-  ends the pause, and any mode change cancels it. A heat stop in `on` mode goes to `off` and does
-  not resume. Notes carry the date. Checked on every tick and on thermal-state notifications.
+- Safety and auto-pause (`SafetyPolicy`): battery at or below the floor while on battery (floor 0 =
+  "Never", no battery check), serious/critical thermal state when enabled, and optional away
+  detection (`requireCharger` / `requireExternalDisplay`, match any; off by default). Every
+  automatic stop is a pause (`pauseReason`): the mode stays, normal sleep is restored, and the next
+  tick once all active blockers clear resumes for what is left of the timer (`pausedEnd`) or the
+  current window (heat requires `.nominal` to avoid oscillating). A timer or window that ended
+  meanwhile ends the pause, and any mode change cancels it. Away pauses wait for a grace period
+  (`Config.awayGracePeriod`, shortened to `Config.awayClosedLidGracePeriod` when the lid is closed),
+  can be overridden for the current session via `resumeAnyway()` or turning `On` manually while
+  away, and start paused silently if a schedule window opens while blocked. Notes carry the date.
+  Checked on every tick, thermal-state changes, display-parameter changes, and wake.
 
 Time, calendar and thermal reading are injected, so tests drive the machine without waiting.
 

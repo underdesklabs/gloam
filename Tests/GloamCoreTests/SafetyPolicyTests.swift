@@ -49,4 +49,37 @@ struct SafetyPolicyTests {
     @Test func lowBatteryWinsOverHeat() {
         #expect(reason(percent: 10, onBattery: true, thermal: .critical) == .lowBattery(percent: 10))
     }
+
+    @Test(arguments: [
+        (ProcessInfo.ThermalState.nominal, true),
+        (.fair, false),
+        (.serious, false),
+        (.critical, false),
+    ])
+    func coolEnoughToResumeRequiresNominal(state: ProcessInfo.ThermalState, resumes: Bool) {
+        #expect(SafetyPolicy.isCoolEnoughToResume(state) == resumes)
+    }
+
+    @Test func awayRulesDisabledNeverMarksAway() {
+        let signals = DeskSignals(onBattery: true, hasExternalDisplay: false, lidClosed: true)
+        #expect(!SafetyPolicy.isAway(signals: signals, requireCharger: false, requireExternalDisplay: false))
+    }
+
+    @Test func awayRuleMatchesAnyCheckedDeskSignal() {
+        let onACNoDisplay = DeskSignals(onBattery: false, hasExternalDisplay: false, lidClosed: false)
+        let onBatteryWithDisplay = DeskSignals(onBattery: true, hasExternalDisplay: true, lidClosed: false)
+        let unpluggedNoDisplay = DeskSignals(onBattery: true, hasExternalDisplay: false, lidClosed: false)
+
+        #expect(!SafetyPolicy.isAway(signals: onACNoDisplay, requireCharger: true, requireExternalDisplay: true))
+        #expect(!SafetyPolicy.isAway(signals: onBatteryWithDisplay, requireCharger: true, requireExternalDisplay: true))
+        #expect(SafetyPolicy.isAway(signals: unpluggedNoDisplay, requireCharger: true, requireExternalDisplay: true))
+        #expect(SafetyPolicy.isAway(signals: onACNoDisplay, requireCharger: false, requireExternalDisplay: true))
+        #expect(SafetyPolicy.isAway(signals: onBatteryWithDisplay, requireCharger: true, requireExternalDisplay: false))
+    }
+
+    @Test func awayGracePeriodIsShorterWithLidClosed() {
+        #expect(SafetyPolicy.awayGracePeriod(lidClosed: false) == Config.awayGracePeriod)
+        #expect(SafetyPolicy.awayGracePeriod(lidClosed: true) == Config.awayClosedLidGracePeriod)
+        #expect(Config.awayClosedLidGracePeriod < Config.awayGracePeriod)
+    }
 }

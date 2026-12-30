@@ -8,6 +8,8 @@ struct SettingsStoreTests {
         #expect(store.duration == Config.defaultDuration)
         #expect(store.batteryFloor == Config.defaultBatteryFloor)
         #expect(store.stopOnThermal == Config.defaultStopOnThermal)
+        #expect(store.requireCharger == Config.defaultRequireCharger)
+        #expect(store.requireExternalDisplay == Config.defaultRequireExternalDisplay)
         #expect(store.schedule.weekdays == Config.defaultScheduleWeekdays)
         #expect(store.mode == .off)
     }
@@ -19,6 +21,8 @@ struct SettingsStoreTests {
         store.duration = 7200
         store.batteryFloor = 40
         store.stopOnThermal = false
+        store.requireCharger = true
+        store.requireExternalDisplay = true
         store.schedule = rule
         store.mode = .schedule
 
@@ -26,6 +30,8 @@ struct SettingsStoreTests {
         #expect(reopened.duration == 7200)
         #expect(reopened.batteryFloor == 40)
         #expect(reopened.stopOnThermal == false)
+        #expect(reopened.requireCharger == true)
+        #expect(reopened.requireExternalDisplay == true)
         #expect(reopened.schedule == rule)
         #expect(reopened.mode == .schedule)
     }

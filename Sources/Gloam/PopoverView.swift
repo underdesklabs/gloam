@@ -49,7 +49,16 @@ struct PopoverView: View {
             .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .leading)
 
             if let note = controller.note {
-                Text(note).font(.caption).foregroundStyle(.orange)
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(controller.isPaused ? Color.secondary : Color.orange)
+            }
+
+            if controller.pauseReason == .away, !controller.isOn {
+                Button("Resume anyway") {
+                    controller.resumeAnyway()
+                }
+                .controlSize(.small)
             }
 
             Divider()
@@ -100,8 +109,15 @@ struct PopoverView: View {
     }
 
     private var detail: String {
-        if controller.waitingForCharger, !controller.isOn {
-            return "Paused: back on when the charger is connected"
+        if let reason = controller.pauseReason, !controller.isOn {
+            switch reason {
+            case .lowBattery:
+                return "Paused: low battery — back on charger"
+            case .hot:
+                return "Paused: too hot — back when cool"
+            case .away:
+                return "Paused: away — back when \(controller.awayHint)"
+            }
         }
         switch (controller.mode, controller.isOn) {
         case (_, true):

@@ -17,13 +17,24 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                Toggle("Charger is connected", isOn: $controller.requireCharger)
+                Toggle("External display is connected", isOn: $controller.requireExternalDisplay)
+            } header: {
+                Text("Auto-pause — stay awake only when")
+            } footer: {
+                Text(autoPauseFooter)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Safety") {
-                Picker("On battery power, turn off at", selection: $controller.batteryFloor) {
+                Picker("On battery power, pause at", selection: $controller.batteryFloor) {
                     ForEach(Config.batteryFloorChoices, id: \.self) {
                         Text($0 == Config.batteryFloorNever ? "Never" : "\($0)%").tag($0)
                     }
                 }
-                Toggle("Turn off when the Mac is hot", isOn: $controller.stopOnThermal)
+                Toggle("Pause when the Mac is hot", isOn: $controller.stopOnThermal)
             }
 
             Section("General") {
@@ -47,7 +58,18 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 460)
-        .frame(minHeight: 400)
+        .frame(minHeight: 500)
+    }
+
+    private var autoPauseFooter: String {
+        switch (controller.requireCharger, controller.requireExternalDisplay) {
+        case (false, false):
+            return "Off. Turn on one or both to pause automatically when you leave (for example, before putting the MacBook in a bag)."
+        case (true, true):
+            return "Stays awake while either is connected. Pauses 1 min after both are disconnected (sooner if the lid is closed), and resumes when either returns."
+        default:
+            return "Pauses 1 min after it is disconnected (sooner if the lid is closed), and resumes automatically when it returns."
+        }
     }
 }
 
