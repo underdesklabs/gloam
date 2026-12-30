@@ -110,6 +110,10 @@ Logic lives in the `GloamCore` library and is tested against fakes, so the tests
 `pmset`. The menu bar app is a thin layer on top. Code map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Design rules and the icon: [docs/ART.md](docs/ART.md).
 
+## Support
+
+If Gloam helps keep your work moving, you can [buy me a coffee on Ko-fi](https://ko-fi.com/underdesklabs).
+
 ## License
 
 [MIT](LICENSE) © 2026 Underdesk Labs
